@@ -337,6 +337,10 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   (UI-B47's dismissal, no second confirmation; Enviar opens the existing preview); read-only profiles
   keep a plain status icon. A compact choice dialog centres its buttons
   (`.modal-footer.btn-row--center`, DS README §3.1). Owner visual acceptance pending.
+- UI-B50 (`docs/specs/UI-B50.md`, R1, CLOSED 2026-12-01), development branch only, not deployed:
+  Detalhes da turma draws a compact meter behind Total AAC / Total AE against the effective Matrix
+  requirement (NA when it is 0; the number alone when unknown); new DS component inline progress
+  (DS README §2.10). Owner visual acceptance pending.
 - UI-B48 (`docs/specs/UI-B48.md`, R1, CLOSED 2026-11-21), in PROD since GF1-3:
   the shared floating row-action bar now paints at `z-index:20` (`components/actions-float.css`), below
   `.popover` (1000) and `.modal-overlay` (40) and above the sticky header; open menus and dialogs are

@@ -44,6 +44,8 @@ static/css/
                           §2.8. Loaded globally.
     actions.css         ← the button placement contract (.btn-row), §3.1.
                           Loaded globally.
+    inline-progress.css ← the compact meter behind a number in a table cell
+                          (.inline-progress), §2.10. Linked by the page.
 
 templates/components/
   design_system_css.html  ← THE load-order contract. One owner, one list.
@@ -52,6 +54,7 @@ templates/components/
   detail_header.html      ← shared semantic markup for detail-page headers.
   auth_recovery.html      ← the recovery card of a dead password link, §2.6f.
   auth_alert.html         ← the auth feedback banner, §2.6g.
+  inline_progress.html    ← the inline progress cell, §2.10.
 
 tools/ds_css.py           ← static cascade analyser + equivalence gate.
 tests/test_ds_design_system_contract.py  ← the structural gates.
@@ -766,6 +769,33 @@ on Configurações):
 **status** only: Pendente, Deferida, Ativo, Conectado, Em andamento. A label,
 a level, a count or a tag is a chip (`.cfg-chip`): "Admin-only", "Total",
 "Enviados: 3", "28 atividade(s)".
+
+### 2.10 Inline progress (UI-B50)
+
+A number that has a requirement can carry a compact meter **behind** it, in
+its own table or list cell: `components/inline_progress.html`
+`inline_progress(indicator, value, required)`, styled only by
+`components/inline-progress.css` (the page links it). First consumer: Total AAC
+and Total AE of Detalhes da turma.
+
+* The number is the information and keeps the cell's formatting, colour and
+  centring; the meter is supplementary: a 64 × 20 px track
+  (`--surface-subtle`, `--divider` edge, `--progress-radius`) and a fill
+  `color-mix(--brand 14%, --surface)` of width `--inline-progress`, the one
+  inline datum. Both are light, so the number keeps ≥ 4.5:1 over the filled and
+  the unfilled part wherever the boundary crosses it. No icon, percentage,
+  animation or status colour.
+* The fill is capped at 100 %; the number never is.
+* Accessibility: `role="meter"` with `aria-valuenow` (capped), `aria-valuemax`
+  and an `aria-valuetext` naming the approved and the required hours. No hidden
+  text: the row text the list search reads stays the number.
+* A requirement of zero reads "NA" with no meter; an unknown requirement shows
+  the number alone. The state comes from the owner
+  (`app.student_hour_progress.axis_indicator`), never from the template.
+* It fits the existing 32 px row and does not change a column. The other
+  meters (`.progress`, the dashboards) are not migrated to it.
+
+Enforced by `tests/test_turma_hour_indicators_browser.py`.
 
 ---
 

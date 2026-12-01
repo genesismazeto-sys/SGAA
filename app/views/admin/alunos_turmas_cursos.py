@@ -42,6 +42,12 @@ from app.services.student_import_service import (
     import_students_into_turma,
     sync_turma_form_students,
 )
+from app.student_hour_progress import (
+    AXIS_AAC,
+    AXIS_AEU,
+    axis_indicator,
+    read_students_hour_progress,
+)
 from app.student_import import StudentImportError, parse_student_import
 from app.student_matrix import (
     StudentMatrixError,
@@ -1436,6 +1442,14 @@ def admin_detalhes_turma(turma_id):
         if status_filters and aluno["status"] not in status_filters:
             continue
         alunos_normalizados.append(aluno)
+    progress_by_aluno = read_students_hour_progress(
+        conn,
+        {aluno["aluno_id"]: (aluno["total_aac"], aluno["total_ae"]) for aluno in alunos_normalizados},
+    )
+    for aluno in alunos_normalizados:
+        progress = progress_by_aluno[aluno["aluno_id"]]
+        aluno["aac_indicator"] = axis_indicator(progress, AXIS_AAC, aluno["total_aac"])
+        aluno["ae_indicator"] = axis_indicator(progress, AXIS_AEU, aluno["total_ae"])
 
     sort_map = {
         "usuario_id": lambda row: int(row["usuario_id"] or 0),

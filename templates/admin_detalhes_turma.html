@@ -1,5 +1,6 @@
 {% import 'components/card_list.html' as cl %}
 {% from 'components/detail_header.html' import detail_header %}
+{% from 'components/inline_progress.html' import inline_progress %}
 {% extends "base.html" %}
 {% block title %}Detalhes da Turma{% endblock %}
 
@@ -24,6 +25,7 @@
 {% block extra_head %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/list-cards.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/actions-float.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/inline-progress.css', v=static_asset_version) }}">
   <style>
     /* Toolbar: override list-cards.css chips (scoped) */
     #turma-detalhes-toolbar .input-chip{ background:transparent; border-right:none; }
@@ -332,8 +334,8 @@
           {'content': aluno.nome or '—', 'class':'left ellipsis', 'strong': true},
           {'content': aluno.email or '—', 'class':'left ellipsis'},
           {'content': aluno.matricula or '—', 'class':'center ellipsis'},
-          {'content': hours_br(aluno.total_aac), 'class':'center'},
-          {'content': hours_br(aluno.total_ae), 'class':'center'},
+          {'content': inline_progress(aluno.aac_indicator, hours_br(aluno.total_aac), hours_br(aluno.aac_indicator.required)), 'class':'center'},
+          {'content': inline_progress(aluno.ae_indicator, hours_br(aluno.total_ae), hours_br(aluno.ae_indicator.required)), 'class':'center'},
           {'content': ('Ativo' if is_active else 'Inativo'), 'class':'center', 'badge': true, 'badge_type': ('success' if is_active else 'danger'), 'status_badge': true, 'status_tone': ('positive' if is_active else 'neutral')}
         ], attrs={
           'data-usuario-id': aluno.usuario_id,

@@ -21,3 +21,4 @@ indexes SPECs only.
 | UI-B47 | Manual dismissal of the pending-email flag | R2 | CLOSED 2026-11-21: in PROD since GF1-2 (`227ec51`); owner visual acceptance PASS 2026-11-21 | [`UI-B47.md`](UI-B47.md) |
 | UI-B48 | Shared floating action bar below menus and modal layers | R1 | CLOSED 2026-11-21: in PROD since GF1-3 (`502b14f`); owner visual acceptance PASS 2026-11-21 | [`UI-B48.md`](UI-B48.md) |
 | UI-B49 | Quick actions on the pending-email icon | R1 | CLOSED 2026-11-21: in PROD since GF1-2 (`227ec51`); owner visual acceptance pending | [`UI-B49.md`](UI-B49.md) |
+| UI-B50 | Inline academic progress in Detalhes da turma | R1 | CLOSED 2026-12-01: development branch, not deployed; owner visual acceptance pending | [`UI-B50.md`](UI-B50.md) |

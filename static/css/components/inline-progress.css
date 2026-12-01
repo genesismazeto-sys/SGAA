@@ -1,0 +1,44 @@
+/* =============================================================
+   components/inline-progress.css  -  INLINE PROGRESS (DS §2.10)
+   A compact meter drawn BEHIND a number inside a table or list cell:
+   the number stays the information, the fill only says how far it is
+   from its requirement. Markup: templates/components/inline_progress.html.
+
+   - The fill width is data, passed as --inline-progress (0%..100%,
+     already capped by the owner); everything else is styled here.
+   - Track and fill are light tints of the DS surface and brand, so the
+     number keeps the cell's own text colour and contrast over both the
+     filled and the unfilled part, wherever the boundary crosses it.
+   - No transition: the value is static on render.
+   ============================================================= */
+
+.inline-progress{
+  --inline-progress-track:var(--surface-subtle);
+  --inline-progress-edge:var(--divider);
+  --inline-progress-fill:color-mix(in srgb, var(--brand) 14%, var(--surface));
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  box-sizing:border-box;
+  width:64px;
+  max-width:100%;
+  height:20px;
+  overflow:hidden;
+  border-radius:var(--progress-radius);
+  background:var(--inline-progress-track);
+  box-shadow:inset 0 0 0 1px var(--inline-progress-edge);
+  color:inherit;
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+}
+.inline-progress::before{
+  content:"";
+  position:absolute;
+  inset:0 auto 0 0;
+  width:var(--inline-progress, 0%);
+  background:var(--inline-progress-fill);
+}
+.inline-progress__value{
+  position:relative;
+}

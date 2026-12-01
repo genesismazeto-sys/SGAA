@@ -1,0 +1,28 @@
+{#- Inline progress (DS §2.10): a number with a compact meter behind it.
+    `indicator` is an app.student_hour_progress.AxisIndicator; `value` is the
+    number already formatted by the caller (the cell's existing formatting),
+    `required` the requirement in the same format. Styling:
+    static/css/components/inline-progress.css, linked by the page.
+
+    - progress: the meter, exposed as role="meter" with the approved and the
+      required hours in aria-valuetext (its children are presentational, so the
+      row's visible text -- what the list search reads -- stays the number).
+    - na: "NA", no meter; the requirement is zero (the title says so; no
+      hidden text, which the list search would read as row text).
+    - plain: the number alone; the requirement is unknown. -#}
+{% macro inline_progress(indicator, value, required) -%}
+  {%- if indicator.kind == 'progress' -%}
+    <span class="inline-progress" role="meter" aria-valuemin="0"
+          aria-valuemax="{{ indicator.required }}"
+          aria-valuenow="{{ [indicator.approved, indicator.required]|min }}"
+          aria-valuetext="{{ value }} h aprovadas de {{ required }} h exigidas"
+          title="{{ value }} h aprovadas de {{ required }} h exigidas"
+          style="--inline-progress:{{ '%.2f'|format(indicator.fill_pct) }}%"><span class="inline-progress__value">{{ value }}</span></span>
+  {%- elif indicator.kind == 'na' -%}
+    <span title="Não se aplica: a matriz não exige horas neste eixo">NA</span>
+  {%- elif indicator.reason == 'matriz_inconsistente' -%}
+    <span title="Sem progresso: a matriz exige horas neste eixo, mas não oferece atividades dele">{{ value }}</span>
+  {%- else -%}
+    <span title="Sem progresso: matriz não definida">{{ value }}</span>
+  {%- endif -%}
+{%- endmacro %}
