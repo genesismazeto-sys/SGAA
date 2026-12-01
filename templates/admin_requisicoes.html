@@ -2739,12 +2739,18 @@ document.addEventListener('DOMContentLoaded', ()=>{
         params.set('status', outcome);
       }
       try{
-        const headers = { 'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8' };
+        // X-Requested-With: a refused decision answers with its message as
+        // JSON, so the modal stays open and shows it.
+        const headers = { 'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With':'XMLHttpRequest' };
         const csrfToken = window.getCsrfToken?.() || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         if (csrfToken) headers['X-CSRFToken'] = csrfToken;
         const res = await fetch(`/admin/processar_requisicao/${reqId}`, { method:'POST', headers, body: params.toString() });
+        if (!res.ok){
+          const refusal = await res.json().catch(() => null);
+          window.showToast && window.showToast(refusal?.message || 'Falha ao processar a requisição. Tente novamente ou abra a tela completa.', 'error');
+          return;
+        }
         if (res.redirected){ window.location.href = res.url; return; }
-        if (!res.ok){ window.showToast && window.showToast('Falha ao processar a requisição. Tente novamente ou abra a tela completa.', 'error'); return; }
         window.location.reload();
       }catch(_e){
         window.showToast && window.showToast('Falha ao processar a requisição. Verifique a conexão e tente novamente.', 'error');

@@ -84,6 +84,7 @@ from app.versioning.snapshots import (
 )
 from app.web.filters import append_conditions_sql, get_date_range_query, get_multi_query_values
 from app.web.pagination import get_pagination, wants_pagination
+from app.web.request import _is_ajax_request
 from utils.messages import flash
 
 from app.views.admin import LegacyRouteSpec, configure_legacy_routes
@@ -339,6 +340,23 @@ def _flash_classification_changed() -> None:
         "Confira a atividade registrada e salve novamente.",
         "error",
     )
+
+
+def _processing_refusal(req_id, status_code: int = 422):
+    """Answer a refused processing decision; nothing was recorded.
+
+    The refusal message has just been flashed (resolved through the editable
+    message catalog). The request-list modal posts with ``X-Requested-With``:
+    it gets that message back as JSON and stays open -- following a redirect
+    there made ``fetch`` consume the flash on the standalone page before the
+    browser went to it. The standalone form keeps its flash and redirect.
+    """
+    if not _is_ajax_request():
+        return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+    flashes = list(session.get("_flashes") or [])
+    message = flashes.pop()[1] if flashes else ""
+    session["_flashes"] = flashes
+    return jsonify({"ok": False, "message": message}), status_code
 
 
 def _canonical_document_form():
@@ -1225,7 +1243,7 @@ def admin_processar_requisicao(req_id):
         and snapshot_processing.authority is SnapshotProcessingAuthority.INVALID_AUTHORITATIVE_SNAPSHOT
     ):
         flash(RequisicaoSnapshotError.user_message, "error")
-        return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+        return _processing_refusal(req_id)
 
     if request.method == "GET":
         return render_template(
@@ -1254,7 +1272,7 @@ def admin_processar_requisicao(req_id):
 
         if status not in allowed_statuses:
             flash("Status de processamento inválido.", "error")
-            return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+            return _processing_refusal(req_id)
 
         # A decision is recorded only on the classification the administrator
         # was shown: an editable request may have been corrected meanwhile
@@ -1262,17 +1280,17 @@ def admin_processar_requisicao(req_id):
         registered = request.form.get("atividade_versao_id_registrada", type=int)
         if registered is not None and registered != requisicao["atividade_versao_id"]:
             _flash_classification_changed()
-            return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+            return _processing_refusal(req_id, 409)
 
         # Both outcomes of Indeferir -- definitive rejection and return for
         # correction -- tell the student why.
         if status in ("Indeferida", "Devolvida") and not str(observacao or "").strip():
             flash("Informe a justificativa para indeferir ou devolver a requisição.", "error")
-            return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+            return _processing_refusal(req_id)
 
         if status == "Deferida Parcialmente" and (horas_deferidas is None or str(horas_deferidas).strip() == ""):
             flash("Horas deferidas são obrigatórias para status 'Deferida Parcialmente'.", "error")
-            return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+            return _processing_refusal(req_id)
         # normaliza horas_deferidas se necessário
         if status == "Deferida Parcialmente":
             try:
@@ -1281,7 +1299,7 @@ def admin_processar_requisicao(req_id):
                     raise ValueError()
             except Exception:
                 flash("Informe um número válido para horas deferidas.", "error")
-                return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+                return _processing_refusal(req_id)
 
         if status in ["Deferida", "Deferida Parcialmente"]:
             has_existing_turma = (
@@ -1290,7 +1308,7 @@ def admin_processar_requisicao(req_id):
             )
             if not has_existing_turma:
                 flash("Dados do aluno não encontrados.", "error")
-                return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+                return _processing_refusal(req_id)
 
         if status in ["Deferida", "Deferida Parcialmente"]:
             horas_a_deferir = float(horas_deferidas) if status == "Deferida Parcialmente" else float(requisicao["horas_solicitadas"])
@@ -1301,7 +1319,7 @@ def admin_processar_requisicao(req_id):
             )
             if snapshot_rule is None:
                 flash(RequisicaoSnapshotError.user_message, "error")
-                return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+                return _processing_refusal(req_id)
             total_limit = snapshot_rule.limite_total
             semester_limit = snapshot_rule.limite_semestre
 
@@ -1316,7 +1334,7 @@ def admin_processar_requisicao(req_id):
                 )
             except HistoricalRequestAuthorityError:
                 flash(RequisicaoSnapshotError.user_message, "error")
-                return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+                return _processing_refusal(req_id)
 
             if total_limit is not None:
                 horas_ja_deferidas = approved_hours_for_activity_rule(
@@ -1330,7 +1348,7 @@ def admin_processar_requisicao(req_id):
 
                 if horas_ja_deferidas + horas_a_deferir > total_limit:
                     flash(f"Erro: O aluno já possui {horas_ja_deferidas}h nesta atividade. Limite total: {total_limit}h. Máximo a deferir agora: {total_limit - horas_ja_deferidas}h.", "error")
-                    return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+                    return _processing_refusal(req_id)
 
             if semester_limit is not None:
                 semestre_evento = semester_label_for_date(
@@ -1338,7 +1356,7 @@ def admin_processar_requisicao(req_id):
                 )
                 if semestre_evento is None:
                     flash("Informe uma data válida para o evento.", "error")
-                    return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+                    return _processing_refusal(req_id)
 
                 horas_ja_deferidas_semestre = approved_hours_for_activity_rule(
                     historico_aprovado,
@@ -1352,7 +1370,7 @@ def admin_processar_requisicao(req_id):
 
                 if horas_ja_deferidas_semestre + horas_a_deferir > semester_limit:
                     flash(f"Erro: Já possui {horas_ja_deferidas_semestre}h neste semestre. Limite semestral: {semester_limit}h. Máximo agora: {semester_limit - horas_ja_deferidas_semestre}h.", "error")
-                    return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+                    return _processing_refusal(req_id)
 
         if status != "Deferida Parcialmente":
             horas_deferidas = None
@@ -1400,7 +1418,7 @@ def admin_processar_requisicao(req_id):
         if decided.rowcount != 1:
             conn.rollback()
             _flash_classification_changed()
-            return redirect(url_for("admin_processar_requisicao", req_id=req_id))
+            return _processing_refusal(req_id, 409)
 
         # RULING 3 -- the ONLY place a notification generation is born. This is
         # the explicit administrator confirmation path; maintenance transitions

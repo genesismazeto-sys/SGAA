@@ -201,27 +201,103 @@ def test_rejection_is_never_limited(env):
     assert _status(row["id"]) == "Indeferida"
 
 
-def test_modal_post_reaches_the_same_guard_and_lands_on_the_standalone_page(env):
+MODAL_HEADERS = {
+    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+    "X-CSRFToken": "x",
+    "X-Requested-With": "XMLHttpRequest",
+}
+
+
+def test_modal_post_reaches_the_same_guard_and_stays_in_the_modal(env):
     """The modal's Confirmar sends exactly this request (admin_requisicoes.html,
-    executeConfirmedAction): urlencoded status, X-CSRFToken header, no
-    observacao for Deferir. A refusal redirects to the standalone page, which
-    the modal follows (res.redirected) and where the flash is shown."""
+    executeConfirmedAction): urlencoded status, X-CSRFToken and
+    X-Requested-With headers, no observacao for Deferir. A refusal answers
+    with its message as JSON -- no redirect for fetch to follow to the
+    standalone page, where the flash used to be consumed unseen."""
     client, student = env["client"], _student_in_matrix1()
     today = _current_semester_date()
     _approve_direct(_create_request(client, student["aluno_id"], SEMESTER_V, "Modal fill", today, 18)["id"])
     row = _create_request(client, student["aluno_id"], SEMESTER_V, "Modal over", today, 5)
-    headers = {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-CSRFToken": "x"}
 
-    refused = client.post(f"/admin/processar_requisicao/{row['id']}", data="status=Deferida", headers=headers)
+    refused = client.post(f"/admin/processar_requisicao/{row['id']}", data="status=Deferida", headers=MODAL_HEADERS)
+    assert refused.status_code == 422
+    assert refused.get_json() == {
+        "ok": False,
+        "message": "Erro: Já possui 18.0h neste semestre. Limite semestral: 20.0h. Máximo agora: 2.0h.",
+    }
+    assert _status(row["id"]) == "Pendente"
+    # Nothing was flashed for a later page to show out of context.
+    assert "Limite semestral" not in client.get("/admin/requisicoes").get_data(as_text=True)
+
+    # Success keeps its redirect to the list, which the modal follows.
+    accepted = client.post(f"/admin/processar_requisicao/{row['id']}",
+                           data="status=Deferida+Parcialmente&horas_deferidas=2&observacao=ok", headers=MODAL_HEADERS)
+    assert accepted.status_code == 302
+    assert accepted.headers["Location"].endswith("/admin/requisicoes")
+    assert _status(row["id"]) == "Deferida Parcialmente"
+
+
+def test_full_page_form_refusal_keeps_its_flash_and_redirect(env):
+    client, student = env["client"], _student_in_matrix1()
+    today = _current_semester_date()
+    _approve_direct(_create_request(client, student["aluno_id"], SEMESTER_V, "Page fill", today, 18)["id"])
+    row = _create_request(client, student["aluno_id"], SEMESTER_V, "Page over", today, 5)
+    refused = client.post(f"/admin/processar_requisicao/{row['id']}", data={"status": "Deferida"})
     assert refused.status_code == 302
     assert refused.headers["Location"].endswith(f"/admin/processar_requisicao/{row['id']}")
     assert "Limite semestral: 20.0h" in client.get(refused.headers["Location"]).get_data(as_text=True)
     assert _status(row["id"]) == "Pendente"
 
-    accepted = client.post(f"/admin/processar_requisicao/{row['id']}",
-                           data="status=Deferida+Parcialmente&horas_deferidas=2&observacao=ok", headers=headers)
-    assert accepted.headers["Location"].endswith("/admin/requisicoes")
-    assert _status(row["id"]) == "Deferida Parcialmente"
+
+def test_modal_refusal_of_an_invalid_event_date_stays_in_the_modal(env):
+    client, student = env["client"], _student_in_matrix1()
+    row = _create_request(client, student["aluno_id"], SEMESTER_V, "Bad date", _current_semester_date(), 5)
+    with main.app.app_context():
+        conn = main.get_db_connection()
+        conn.execute("UPDATE requisicoes SET data_evento=? WHERE id=?", ("sem data", row["id"]))
+        conn.commit()
+    refused = client.post(f"/admin/processar_requisicao/{row['id']}", data="status=Deferida", headers=MODAL_HEADERS)
+    assert refused.status_code == 422
+    assert refused.get_json()["message"] == "Informe uma data válida para o evento."
+    assert _status(row["id"]) == "Pendente"
+
+
+@pytest.mark.parametrize("body, status_code, message", [
+    ("status=Aprovada", 422, "Status de processamento inválido."),
+    ("status=Indeferida", 422, "Informe a justificativa para indeferir ou devolver a requisição."),
+    ("status=Deferida+Parcialmente", 422, "Horas deferidas são obrigatórias para status 'Deferida Parcialmente'."),
+    ("status=Deferida+Parcialmente&horas_deferidas=-1&observacao=x", 422, "Informe um número válido para horas deferidas."),
+    ("status=Deferida&atividade_versao_id_registrada=999999", 409,
+     "A atividade desta requisição foi alterada enquanto o formulário estava aberto. "
+     "Confira a atividade registrada e salve novamente."),
+])
+def test_other_modal_refusals_answer_with_their_message(env, body, status_code, message):
+    client, student = env["client"], _student_in_matrix1()
+    row = _create_request(client, student["aluno_id"], FREE_V, "Other refusal", _current_semester_date(), 5)
+    refused = client.post(f"/admin/processar_requisicao/{row['id']}", data=body, headers=MODAL_HEADERS)
+    assert refused.status_code == status_code
+    assert refused.get_json() == {"ok": False, "message": message}
+    assert _status(row["id"]) == "Pendente"
+
+
+def test_modal_refusal_uses_the_owner_edited_message_text(env):
+    """The modal shows what the standalone page would flash: the catalog text,
+    including an override saved in Mensagens de sistema."""
+    from utils.messages import message_key_for_default, save_message_override
+
+    client, student = env["client"], _student_in_matrix1()
+    row = _create_request(client, student["aluno_id"], SEMESTER_V, "Override date", _current_semester_date(), 5)
+    with main.app.app_context():
+        conn = main.get_db_connection()
+        conn.execute("UPDATE requisicoes SET data_evento=? WHERE id=?", ("sem data", row["id"]))
+        save_message_override(
+            conn,
+            message_key_for_default("Informe uma data válida para o evento."),
+            "A data do evento desta requisição não é válida.",
+        )
+        conn.commit()
+    refused = client.post(f"/admin/processar_requisicao/{row['id']}", data="status=Deferida", headers=MODAL_HEADERS)
+    assert refused.get_json() == {"ok": False, "message": "A data do evento desta requisição não é válida."}
 
 
 # --------------------------------------------------------- spreadsheet import
