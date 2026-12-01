@@ -87,9 +87,9 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   ordered the venv rebuilt at the same path from the pinned worktree's
   requirements, task and script unchanged, and the task run by hand recorded
   seq 290). The ledger reports 4 breaches, none open; the object cadence has
-  no breach. The ledger is at 290 entries, chain OK, head
-  `ef9f1152a6908c77ad80b48887be9ddfff83bb500e8d02fbe8d5132b5e8d0f19`,
-  no unresolved operation; C13 is at seq 83. The ledger's current
+  no breach. At that generation the ledger was at 290 entries, chain OK, head
+  `ef9f1152a6908c77ad80b48887be9ddfff83bb500e8d02fbe8d5132b5e8d0f19`, no unresolved operation
+  (GF1-5 then appended seq 291-297, which do not touch the cadence); C13 is at seq 83. The ledger's current
   `clean_since` is therefore 2026-12-01T13:01:14Z; the qualifying 30-day
   window completes at **2026-12-31T13:01:14Z** (2026-12-31 10:01:14 local),
   and C14 is BLOCKED by `QUALIFYING_WINDOW_NOT_ELAPSED` until then. Any new
@@ -198,6 +198,21 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   v19, no migration. Deployment `dpl_BDkVyuBeTjp3zCStNQKhaHLhW6t6`, code `a3398fa6…`, ledger seq 276-282
   (head `37c9c684…`); hosted_smoke PASS 10/10, public proof VERIFIED. Owner visual check pending.
   Record: `D:\SGAA_CUTOVER\gf1_2e19a39\README.txt`.
+- GF1-5 (2026-12-01 10:31-10:34 local; 2026-12-01T13:32-13:34Z; owner-authorized in chat, reference
+  `owner-gf1-e314a24-20261201`, COMMITTED): published `e314a24` -- the request-processing correction
+  `db7e66f` (a refused decision stays in the Requisições modal and shows its catalog message; production
+  request #75 was refused by its full 40 h semester limit, a correct refusal whose message was lost) plus
+  two documentation commits -- code-only, schema v19, no migration, no academic rule changed. Deployment
+  `dpl_GjjzRoghWwFqq8ProdLV9SsNsQRi`, code `bb9eee85…`, deploy tree `e67ce11f…`; ledger seq 291 grant,
+  292-293 deployment, 294-295 authorize-code COMMITTED, 296-297 promotion COMMITTED (head `1b55c399…`);
+  reopening backup seq 290 (VERIFIED, both copies). hosted_smoke PASS 10/10; public proof VERIFIED (ten
+  assets, four anonymous pages); schema identity v19 VERIFIED. Qualified READY by TEP §6 delta
+  qualification (`D:\SGAA_tmp\gf1q_e314a24\QUALIFICATION.md`; T5 `e8c5107` carried; 462 related nodes
+  green; exact tree 111 passed; real Chromium). Provenance limitation: the operator interpreter
+  `D:\SGAA_venv\mp3_py312_b` used for qualification and execution was rebuilt on 2026-12-01 from the
+  pinned requirements of `4087eaf` (Python 3.12.10); the transitive package versions of the lost venv that
+  ran T5 `e8c5107` are unknown. Authenticated smoke of the modal refusal in production and the owner's
+  visual check: pending. Record: `D:\SGAA_CUTOVER\gf1_e314a24\README.txt`.
 - SMOKE-AUTH-01 (2026-11-21 23:37 local; 2026-11-22T02:37Z; operational verification,
   PARTIALLY VERIFIED): the pending authenticated checks of `SMOKE_502B14F` / `SMOKE_227EC51` /
   `SMOKE_107F63E` / `SMOKE_V19` were consolidated into one nonduplicated checklist
@@ -213,16 +228,16 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
 - Web runtime: Vercel Hobby project `sgaa` (`https://sgaa.vercel.app`), Supabase Free PROD
   `sgaa-prod` (`uckadhcwfknklmdktuyi`) holding the migrated data, canonical storage bucket and the
   Google Drive mirror (proven at C11). Every PROD action follows the runbook and the ledger.
-- Code in production: `502b14fe9b3252bc225a7f858f2461e2e7d7f2e6`, deployment
-  `dpl_4aMeSVbN6Xobp1PGgucrAHpwrVKa` (served code identity
-  `793443cea1c43678ab06da389c1fc10d59edca3496e9816cb1621c144925bc31`, deploy tree
-  `3e97b024…`, verified at the public address), schema v19, published by GF1-3 on 2026-11-21.
-  Previous deployment: `227ec51` / `dpl_E1vwP2HoHT98DMMSJLr1MBfnqqtS` (code `849c6b2b…`),
+- Code in production: `e314a249c4fed62139fd84ed2d9bf2a5a3c5e400`, deployment
+  `dpl_GjjzRoghWwFqq8ProdLV9SsNsQRi` (served code identity
+  `bb9eee856c4eeb1bbc807b014abbbdc8280902aba43c172a4ca83a5fbcbc72aa`, deploy tree
+  `e67ce11f…`, verified at the public address), schema v19, published by GF1-5 on 2026-12-01.
+  Previous deployment: `2e19a39` / `dpl_BDkVyuBeTjp3zCStNQKhaHLhW6t6` (code `a3398fa6…`),
   superseded; after C13 it is never re-promoted (forward fix only). The Vercel project has no Git
   connection: pushes deploy nothing; every deployment is `tools/deploy_audit.py deploy` under a GF1.
-- Cutover ledger (outside the repository): at the close of GF1-3 (2026-11-22T02:24:06Z) it was
-  verified at C13, 275 entries, chain OK, head
-  `e3a0a79a6e7864185717f626f11fb9bc877946f7695dd643ac7b2d9391cf72cf`, no unresolved operation and
+- Cutover ledger (outside the repository): at the close of GF1-5 (2026-12-01T13:34:25Z) it was
+  verified at C13, 297 entries, chain OK, head
+  `1b55c399d69470a503044f6d8a109ebbaf0361f7d76cbee0de9ec5c189653add`, no unresolved operation and
   no write barrier. Each later daily generation appends an entry, so the current head is
   `cutover_ledger status`, not this line.
 - Backups: the production A20 scheduler runs on the hosted platform; it records
