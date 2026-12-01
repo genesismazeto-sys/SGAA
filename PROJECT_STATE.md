@@ -77,18 +77,24 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   (2026-10-15T20:07:04Z) gap is 52 h 59 m 10 s, exceeding C12's 36 h
   allowed interval. The owner authorized GX2; grant seq 110 and the single
   `cadence_exception` seq 111 are recorded with classification
-  `NOT_COMPLIANT_HISTORICAL` (hash `f90b6259…`). Two later Layer-2 gaps
+  `NOT_COMPLIANT_HISTORICAL` (hash `f90b6259…`). Three later Layer-2 gaps
   frozen on the chain move the restitution start: 2026-10-20T23:00:26Z to
-  2026-10-22T23:00:34Z (48 h 00 m 08 s) and 2026-11-15T23:00:29Z to
-  2026-11-17T23:49:44Z (48 h 49 m 15 s); the object cadence has no breach and
-  there is no open gap. The ledger is at 275 entries, chain OK, head
-  `e3a0a79a6e7864185717f626f11fb9bc877946f7695dd643ac7b2d9391cf72cf`,
+  2026-10-22T23:00:34Z (48 h 00 m 08 s), 2026-11-15T23:00:29Z to
+  2026-11-17T23:49:44Z (48 h 49 m 15 s) and 2026-11-28T23:00:36Z to
+  2026-12-01T13:01:14Z (62 h 00 m 38 s; the scheduled runs of 2026-11-29 and
+  2026-11-30 stopped at start because the task's interpreter
+  `D:\SGAA_venv\mp3_py312_b` and `D:\SGAA_tmp` had disappeared; the owner
+  ordered the venv rebuilt at the same path from the pinned worktree's
+  requirements, task and script unchanged, and the task run by hand recorded
+  seq 290). The ledger reports 4 breaches, none open; the object cadence has
+  no breach. The ledger is at 290 entries, chain OK, head
+  `ef9f1152a6908c77ad80b48887be9ddfff83bb500e8d02fbe8d5132b5e8d0f19`,
   no unresolved operation; C13 is at seq 83. The ledger's current
-  `clean_since` is therefore 2026-11-17T23:49:44Z; the qualifying 30-day
-  window completes at **2026-12-17T23:49:44Z** (2026-12-17 20:49:44 local),
+  `clean_since` is therefore 2026-12-01T13:01:14Z; the qualifying 30-day
+  window completes at **2026-12-31T13:01:14Z** (2026-12-31 10:01:14 local),
   and C14 is BLOCKED by `QUALIFYING_WINDOW_NOT_ELAPSED` until then. Any new
   Layer-2 gap above 36 h before the boundary would move `clean_since` again, so
-  the daily 20:00 governed run must hold through 2026-12-17T23:49:44Z. A fresh
+  the daily 20:00 governed run must hold through 2026-12-31T13:01:14Z. A fresh
   post-window governed generation, its restore drill (receipt after the
   boundary) and the owner's C14 authorization remain required; the prior
   drills (seq 109, 238, 240, 250) predate the current window and cannot
