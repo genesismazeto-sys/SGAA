@@ -207,6 +207,60 @@ def test_an_opendocument_inline_ole_dde_or_macro_url_is_refused():
     assert _refusal(odt_with(url), "x.odt") == "ACTIVE_CONTENT"
 
 
+_W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+
+@pytest.mark.parametrize("body", [
+    f'<w:document {_W}><w:body><w:p><w:fldSimple w:instr=" DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe calc"/>'
+    '</w:p></w:body></w:document>',
+    f'<w:document {_W}><w:body><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+    '<w:r><w:instrText>DD</w:instrText></w:r><w:r><w:instrText>EAUTO cmd calc</w:instrText></w:r>'
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:body></w:document>',
+])
+def test_a_word_dde_field_is_refused_even_split_across_runs(body):
+    content = replace_parts(make_ooxml("docx"), {"word/document.xml": body.encode("utf-8")})
+    assert _refusal(content, "x.docx") == "ACTIVE_CONTENT"
+
+
+def test_an_ordinary_word_field_is_accepted():
+    body = (f'<w:document {_W}><w:body><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+            '<w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'
+            '</w:p></w:body></w:document>')
+    validate_admin_file(replace_parts(make_ooxml("docx"), {"word/document.xml": body.encode()}), DOCX)
+
+
+def test_an_opendocument_macro_listener_is_refused():
+    content = ('<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+               'xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0">'
+               '<script:event-listener script:macro-name="Standard.Module1.Main"/></office:document-content>')
+    odt = replace_parts(make_odf(formats.ODT), {"content.xml": content.encode()})
+    assert _refusal(odt, "x.odt") == "ACTIVE_CONTENT"
+
+
+def test_scanning_a_large_part_keeps_memory_bounded():
+    import tracemalloc
+
+    rows = "".join(f'<row r="{i}"><c r="A{i}"><v>{i}</v></c></row>' for i in range(100_000))
+    sheet = ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+             + rows + "</sheetData></worksheet>").encode()
+    tracemalloc.start()
+    formats._ooxml_part_rules("xl/externalLinks/externalLink1.xml", sheet)
+    _current, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    # Detached elements: well under a quarter of the part (kept children would take ~1.5 times it).
+    assert peak < len(sheet) // 4, (peak, len(sheet))
+
+
+def test_cell_data_parts_are_not_value_scanned():
+    """Worksheet cells and shared strings are the bulk of a workbook and carry none of the refused
+    constructs (Excel reads DDE from externalLinks only): they are not parsed, so a large valid
+    workbook verifies quickly."""
+    assert not formats._VALUE_SCANNED_EXEMPT.search("[Content_Types].xml")
+    assert not formats._VALUE_SCANNED_EXEMPT.search("xl/externalLinks/externalLink1.xml")
+    assert formats._VALUE_SCANNED_EXEMPT.search("xl/worksheets/sheet12.xml")
+    assert formats._VALUE_SCANNED_EXEMPT.search("xl/sharedStrings.xml")
+
+
 def test_a_crafted_allocation_table_is_refused_before_it_is_built():
     import struct
     import time

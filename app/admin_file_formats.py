@@ -131,39 +131,74 @@ def _scan_xml(data: bytes, visit) -> None:
     """Stream-parse one XML part and call ``visit(local_tag, attributes, ancestors, element, event)``
     for every start and end. The values are the parsed ones -- whatever the encoding (UTF-8 or
     UTF-16) or character references -- so a check never matches raw bytes. A part that does not
-    parse is MALFORMED_FILE. Each element is cleared once seen: memory stays bounded."""
+    parse is MALFORMED_FILE. Each element is cleared and detached from its parent once seen, so
+    memory holds only the open elements, however many siblings a part has."""
     ancestors: list[str] = []
+    open_elements: list = []
     try:
         for event, element in ElementTree.iterparse(io.BytesIO(data), events=("start", "end")):
             local = _local(element.tag) if isinstance(element.tag, str) else ""
             if event == "start":
                 visit(local, element.attrib, ancestors, element, event)
                 ancestors.append(local)
+                open_elements.append(element)
             else:
                 ancestors.pop()
+                open_elements.pop()
                 visit(local, element.attrib, ancestors, element, event)
                 element.clear()
+                if open_elements:
+                    # Finished siblings were detached before: this one is the parent's first child.
+                    open_elements[-1].remove(element)
     except ElementTree.ParseError:
         raise AdminFileRejected("MALFORMED_FILE") from None
+
+
+def _is_dde_instruction(text) -> bool:
+    words = str(text or "").split()
+    return bool(words) and words[0].upper() in ("DDE", "DDEAUTO")
 
 
 def _ooxml_part_rules(name: str, data: bytes) -> None:
     """Excel 4.0 macro sheets, DDE links and program actions, on the parsed values of every part."""
     is_content_types = name == "[Content_Types].xml"
 
-    def visit(local, attributes, _ancestors, _element, event):
-        if event != "start":
+    # A Word field instruction that starts DDE / DDEAUTO runs another program. A complex field's
+    # instruction may be split across several w:instrText runs: they are joined between the field's
+    # begin and its separate / end marks (and checked once more at the end of the part).
+    instruction: list[str] = []
+
+    def visit(local, attributes, _ancestors, element, event):
+        if event == "end":
+            if local == "instrText":
+                instruction.append(element.text or "")
             return
+        if local == "fldChar":
+            kind = next((str(v) for k, v in attributes.items() if _local(k) == "fldCharType"), "")
+            if _is_dde_instruction("".join(instruction)):
+                raise AdminFileRejected("ACTIVE_CONTENT")
+            if kind in ("begin", "separate", "end"):
+                instruction.clear()
         if local == "ddeLink":
             raise AdminFileRejected("ACTIVE_CONTENT")
         for key, value in attributes.items():
             lowered = str(value).strip().lower()
             if lowered.startswith("ppaction://program"):
                 raise AdminFileRejected("ACTIVE_CONTENT")
+            if _local(key) == "instr" and _is_dde_instruction(value):
+                raise AdminFileRejected("ACTIVE_CONTENT")
             if is_content_types and _local(key) == "ContentType" and "macrosheet" in lowered:
                 raise AdminFileRejected("ACTIVE_CONTENT")
 
     _scan_xml(data, visit)
+    if _is_dde_instruction("".join(instruction)):
+        raise AdminFileRejected("ACTIVE_CONTENT")
+
+
+#: Cell data -- the bulk of any workbook -- carries none of the refused constructs (Excel reads DDE
+#: from externalLinks, content types from [Content_Types].xml): not value-scanned, so a large valid
+#: workbook verifies well inside the request time. Every other part is parsed.
+_VALUE_SCANNED_EXEMPT = re.compile(r"^xl/(?:worksheets/sheet\d+|sharedStrings)\.xml$", re.IGNORECASE)
 
 
 def _inspector(depth: int):
@@ -171,7 +206,7 @@ def _inspector(depth: int):
     def inspect(name: str, data: bytes) -> None:
         if _MACRO_SHEET_PART.search(name):
             raise DocxRejected("ACTIVE_CONTENT", "")
-        if name.lower().endswith((".xml", ".rels")):
+        if name.lower().endswith((".xml", ".rels")) and not _VALUE_SCANNED_EXEMPT.search(name):
             try:
                 _ooxml_part_rules(name, data)
             except AdminFileRejected as exc:
@@ -326,10 +361,13 @@ def _odf_part_rules(data: bytes) -> None:
                 raise AdminFileRejected("ACTIVE_CONTENT")
             if local == "encryption-data":
                 raise AdminFileRejected("MALFORMED_FILE")
-            for value in attributes.values():
+            for key, value in attributes.items():
                 if str(value).strip().lower().startswith(_ODF_SCRIPT_PREFIXES):
                     raise AdminFileRejected("ACTIVE_CONTENT")
-        elif local == "binary-data" and ancestors and ancestors[-1] == "object-ole":
+                # An event listener naming a macro (no URL) calls an installed macro library.
+                if local == "event-listener" and _local(key) == "macro-name":
+                    raise AdminFileRejected("ACTIVE_CONTENT")
+        elif local == "binary-data" and "object-ole" in ancestors:
             try:
                 inline = base64.b64decode("".join((element.text or "").split()), validate=True)
             except (binascii.Error, ValueError):
