@@ -245,8 +245,8 @@ def test_student_photo_and_domain_checks_on_postgresql(env):
     results = pathb.run_domain_checks(env.observer)
     assert {name: count for name, count in results.items() if count} == {}
     # v13: 49; v14 adds 7 storage checks and 7 net FK-orphan checks; v16: +1 FK orphan;
-    # v19: +3 template checks and +4 template FK orphans.
-    assert len(results) == 71
+    # v19: +3 template checks and +4 template FK orphans; v20: +1 comprovante type check.
+    assert len(results) == 72
     env.observer.execute("DELETE FROM alunos WHERE id=%s", (env.alunos[STUDENT_EMAIL],))
     assert env.observer.execute("SELECT count(*) FROM alunos_foto").fetchone()[0] == 0
     assert env.sqlite_calls == []

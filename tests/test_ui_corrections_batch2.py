@@ -216,7 +216,10 @@ def test_upload_rows_fit_their_controls_and_show_errors_on_every_surface(env, pi
         _assert_rows_fit(rows)
         errors = [row for row in rows if row["state"] == "error"]
         assert errors and all(row["nameColor"] == "rgb(185, 28, 28)" for row in errors)  # --danger-text
-        assert "Envie somente arquivos PDF, PNG ou JPEG." in next(r["name"] for r in rows if r["name"].startswith("bad.txt"))
+        # ADMIN-FILES-01: Admin -> Arquivos names its own (wider) set; comprovantes keep theirs.
+        refusal = ("Envie um arquivo PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS ou ODP."
+                   if surface == "admin_arquivos" else "Envie somente arquivos PDF, PNG ou JPEG.")
+        assert refusal in next(r["name"] for r in rows if r["name"].startswith("bad.txt"))
         if surface != "admin_arquivos":
             assert rows[0]["name"].endswith("Falha de rede ao preparar o envio.") and rows[0]["lines"] >= 2, rows[0]
         for row in rows:

@@ -481,7 +481,7 @@ def test_backup_writes_exactly_the_artifact_set_and_a_value_free_manifest(regist
     assert manifest["schema"]["epoch"] == pg_schema.PG_SCHEMA_EPOCH
     assert manifest["schema"]["version"] == pg_schema.PG_SCHEMA_VERSION
     assert manifest["schema"]["contract_sha256"] == pg_schema.PG_CONTRACT_SHA256
-    assert manifest["schema"]["latest_migration"]["version"] == 19  # document templates
+    assert manifest["schema"]["latest_migration"]["version"] == 20  # admin file formats
     schema_only = set(tool.SCHEMA_ONLY_TABLE_POLICIES)
     assert {t: v for t, v in manifest["tables"].items() if t not in schema_only} == {
         t: v for t, v in backup_set["before"].tables.items() if t not in schema_only
@@ -533,7 +533,7 @@ def test_backup_writes_exactly_the_artifact_set_and_a_value_free_manifest(regist
     assert "storage_objects" in data_tags and not data_tags & schema_only
     assert manifest["toc"]["public_schema_entries"] == 2
     # v19: +3 template domain checks and +4 template FK orphans; +2 template triggers.
-    assert manifest["domain_validation"]["checks"] == 71 and manifest["domain_validation"]["failing"] == 0
+    assert manifest["domain_validation"]["checks"] == 72 and manifest["domain_validation"]["failing"] == 0
     assert manifest["triggers"] == {"expected": 19, "enabled": 19}
     assert manifest["accounts"]["usuarios"] == 2 and manifest["accounts"]["full_admins"] == 1
     assert manifest["tool"]["sha256"] == tool.file_sha256(Path(tool.__file__))[1]

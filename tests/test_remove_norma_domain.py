@@ -328,6 +328,7 @@ def test_canonical_v1_migrates_through_v2_to_v3(tmp_path):
         (17, "request_reclassification", "prod-1"),
         (18, "return_notifications", "prod-1"),
         (19, "document_templates", "prod-1"),
+        (20, "admin_file_formats", "prod-1"),
     ]
     assert not _table_names(conn) & REMOVED_SCHEMA_NAMES
     assert REMOVED_FIELDS.isdisjoint(_columns(conn, "atividade_versao"))

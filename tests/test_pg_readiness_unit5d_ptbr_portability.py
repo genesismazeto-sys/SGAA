@@ -170,7 +170,9 @@ LATER_ADDED_TRIGGERS = (
 )
 # v17 (request reclassification) changes a trigger function body only: its
 # declaration and every table are U5-A's, so the version row is its whole delta.
-LATER_ADDED_BASELINE_VERSIONS = (13, 14, 15, 16, 17, 18, 19)
+# v20 (admin-file formats) changes CHECKs of the later-added storage tables and a
+# trigger function body: its U5-A delta is likewise its version row alone.
+LATER_ADDED_BASELINE_VERSIONS = (13, 14, 15, 16, 17, 18, 19, 20)
 #: ``(table, check name): (U5-A expression, later expression)`` -- a later unit's
 #: declared change of an existing CHECK, reverted before the digest.
 LATER_CHANGED_CHECKS = {
