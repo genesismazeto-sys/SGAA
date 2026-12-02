@@ -4,7 +4,8 @@
     `required` the requirement in the same format. Styling:
     static/css/components/inline-progress.css, linked by the page.
 
-    - progress: the meter, exposed as role="meter" with the approved and the
+    - progress: the meter (--met once the requirement is met: fill_pct is
+      capped at 100), exposed as role="meter" with the approved and the
       required hours in aria-valuetext (its children are presentational, so the
       row's visible text -- what the list search reads -- stays the number).
     - na: "NA", no meter; the requirement is zero (the title says so; no
@@ -12,7 +13,7 @@
     - plain: the number alone; the requirement is unknown. -#}
 {% macro inline_progress(indicator, value, required) -%}
   {%- if indicator.kind == 'progress' -%}
-    <span class="inline-progress" role="meter" aria-valuemin="0"
+    <span class="inline-progress{{ ' inline-progress--met' if indicator.fill_pct >= 100 }}" role="meter" aria-valuemin="0"
           aria-valuemax="{{ indicator.required }}"
           aria-valuenow="{{ [indicator.approved, indicator.required]|min }}"
           aria-valuetext="{{ value }} h aprovadas de {{ required }} h exigidas"

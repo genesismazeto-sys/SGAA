@@ -6,16 +6,19 @@
 
    - The fill width is data, passed as --inline-progress (0%..100%,
      already capped by the owner); everything else is styled here.
-   - Track and fill are light tints of the DS surface and brand, so the
-     number keeps the cell's own text colour and contrast over both the
-     filled and the unfilled part, wherever the boundary crosses it.
+   - A white track with the divider edge, and a fill the eye separates from
+     it at a glance: a brand tint while the requirement is open, the DS
+     positive tint once it is met (--met, as the deadline meter switches to
+     its status colours). Both tints stay light enough that the number keeps
+     the cell's own text colour at >= 4.5:1 over the filled and the unfilled
+     part, wherever the boundary crosses it (owner review of UI-B50).
    - No transition: the value is static on render.
    ============================================================= */
 
 .inline-progress{
-  --inline-progress-track:var(--surface-subtle);
+  --inline-progress-track:var(--surface);
   --inline-progress-edge:var(--divider);
-  --inline-progress-fill:color-mix(in srgb, var(--brand) 14%, var(--surface));
+  --inline-progress-fill:color-mix(in srgb, var(--brand) 30%, var(--surface));
   position:relative;
   display:inline-flex;
   align-items:center;
@@ -38,6 +41,10 @@
   inset:0 auto 0 0;
   width:var(--inline-progress, 0%);
   background:var(--inline-progress-fill);
+}
+.inline-progress--met{
+  --inline-progress-edge:var(--status-positive-border);
+  --inline-progress-fill:color-mix(in srgb, var(--status-positive-dot) 35%, var(--surface));
 }
 .inline-progress__value{
   position:relative;

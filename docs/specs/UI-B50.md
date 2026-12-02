@@ -117,3 +117,16 @@ Local SQLite and Chromium only. PROD user gates: none.
   their values.
 - At 1440 px the student list (1182 px minimum) scrolls sideways inside the content column; Status is
   cut until scrolled.
+
+## 13. Amendments
+
+- A1 (2026-12-02, owner review of the local instance) — The first meter (a 14 % brand tint on a
+  `--surface-subtle` track) read as grey on grey: about 1.1:1 between fill and track, and a met
+  requirement looked like a slightly longer pale bar. Owner approved the proposal: a white track
+  (`--surface`, `--divider` edge); the open requirement fills `color-mix(--brand 30%, --surface)`;
+  the met requirement (`.inline-progress--met`, fill 100 %) fills
+  `color-mix(--status-positive-dot 35%, --surface)` with the `--status-positive-border` edge, the
+  deadline meter's rule. The number keeps ≥ 4.5:1 over both; NA and the plain number are
+  unchanged; geometry unchanged. DS README §2.10 updated; the browser test now also requires a
+  visible fill (≥ 1.4:1 against the track), blue while open and green exactly when met (negative
+  control: the first CSS fails it). Owner visual acceptance still pending.

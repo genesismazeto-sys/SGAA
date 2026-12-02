@@ -41,7 +41,7 @@ GEOMETRY_JS = r"""
         text: cell.textContent.trim(), cell: box(cell), meter: box(meter), glyphs: box(range),
         fillWidth: parseFloat(fill.width), fillColor: fill.backgroundColor,
         trackColor: getComputedStyle(meter).backgroundColor, textColor: getComputedStyle(value).color,
-        fontFamily: getComputedStyle(value).fontFamily,
+        fontFamily: getComputedStyle(value).fontFamily, met: meter.classList.contains('inline-progress--met'),
       };
     };
     return {name: cells[1].textContent.trim(), row: box(row), aac: read(cells[4]), ae: read(cells[5])};
@@ -116,6 +116,15 @@ def test_indicators_render_inside_the_unchanged_cells(workspace, viewport):  # n
                     # Legible over the fill and over the track.
                     assert _contrast(cell["textColor"], cell["fillColor"]) >= 4.5
                     assert _contrast(cell["textColor"], cell["trackColor"]) >= 4.5
+                    # Owner review: the fill reads at a glance against the white track (the first
+                    # version's 14 % tint on a grey track measured ~1.1:1), blue while the
+                    # requirement is open, the DS positive green once it is met.
+                    assert _rgb(cell["trackColor"]) == [1.0, 1.0, 1.0]
+                    if want > 0:
+                        assert _contrast(cell["fillColor"], cell["trackColor"]) >= 1.4
+                    red, green, blue = _rgb(cell["fillColor"])
+                    assert cell["met"] is (want >= 100)
+                    assert (green > red and green > blue) if want >= 100 else (blue > red and blue >= green)
             if viewport == "phone":
                 session.evaluate("document.getElementById('turma-detalhes-scroll-container').scrollLeft = 10000; true")
             session.capture_viewport(f"ui_b50_turma_{key}_{viewport}")

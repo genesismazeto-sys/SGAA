@@ -779,12 +779,15 @@ its own table or list cell: `components/inline_progress.html`
 and Total AE of Detalhes da turma.
 
 * The number is the information and keeps the cell's formatting, colour and
-  centring; the meter is supplementary: a 64 × 20 px track
-  (`--surface-subtle`, `--divider` edge, `--progress-radius`) and a fill
-  `color-mix(--brand 14%, --surface)` of width `--inline-progress`, the one
-  inline datum. Both are light, so the number keeps ≥ 4.5:1 over the filled and
-  the unfilled part wherever the boundary crosses it. No icon, percentage,
-  animation or status colour.
+  centring; the meter is supplementary: a 64 × 20 px track (`--surface`,
+  `--divider` edge, `--progress-radius`) and a fill of width
+  `--inline-progress`, the one inline datum: `color-mix(--brand 30%, --surface)`
+  while the requirement is open, and, once it is met (`.inline-progress--met`,
+  fill 100 %), `color-mix(--status-positive-dot 35%, --surface)` with the
+  `--status-positive-border` edge -- the deadline meter's rule of switching to a
+  status colour. Both fills stay light, so the number keeps ≥ 4.5:1 over the
+  filled and the unfilled part wherever the boundary crosses it. No icon,
+  percentage or animation.
 * The fill is capped at 100 %; the number never is.
 * Accessibility: `role="meter"` with `aria-valuenow` (capped), `aria-valuemax`
   and an `aria-valuetext` naming the approved and the required hours. No hidden
