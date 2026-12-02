@@ -42,14 +42,13 @@
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint',
     odt: 'application/vnd.oasis.opendocument.text',
     ods: 'application/vnd.oasis.opendocument.spreadsheet',
     odp: 'application/vnd.oasis.opendocument.presentation'
   };
   var UNSUPPORTED_MESSAGE = {
     comprovante: 'Envie somente arquivos PDF, PNG ou JPEG.',
-    admin_arquivo: 'Envie um arquivo PDF, PNG ou JPEG, ou um documento do Word, Excel, PowerPoint ou OpenDocument.'
+    admin_arquivo: 'Envie um arquivo PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS ou ODP.'
   };
   var MAX_FILE_BYTES = 16 * 1024 * 1024;
 

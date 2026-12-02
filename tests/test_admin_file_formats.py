@@ -73,7 +73,9 @@ def test_pdf_and_images_keep_their_rules(content, filename):
     validate_admin_file(content, mime_for_filename(filename))
 
 
-def test_a_real_excel_97_workbook_is_accepted():
+@pytest.mark.parametrize("mime", ["application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"])
+def test_legacy_binary_office_is_not_an_admin_format(mime):
+    """Owner decision 2026-12-02: DOC / XLS / PPT are deferred (their in-stream macros are undetectable)."""
     xlwt = pytest.importorskip("xlwt")
     import io
 
@@ -81,7 +83,12 @@ def test_a_real_excel_97_workbook_is_accepted():
     book.add_sheet("Horas").write(0, 0, "Monitoria")
     buffer = io.BytesIO()
     book.save(buffer)
-    validate_admin_file(buffer.getvalue(), formats.XLS)
+    for extension in ("doc", "xls", "ppt"):
+        assert mime_for_filename(f"anexo.{extension}") is None
+    with pytest.raises(AdminFileRejected) as refused:
+        validate_admin_file(buffer.getvalue(), mime)
+    assert refused.value.code == "UNSUPPORTED_FILE_TYPE"
+    assert mime not in BUSINESS_DOCUMENT_MIME_TYPES
 
 
 @pytest.mark.parametrize("kind", ["docx", "xlsx", "pptx"])
@@ -93,28 +100,31 @@ def test_macro_enabled_ooxml_is_refused(kind):
 
 
 @pytest.mark.parametrize(
-    ("entries", "filename"),
+    "entries",
     [
-        (LEGACY_DOC + [("Macros", STORAGE), ("VBA", STORAGE)], "x.doc"),
-        (LEGACY_XLS + [("_VBA_PROJECT_CUR", STORAGE)], "x.xls"),
-        (LEGACY_DOC + [("ObjectPool", STORAGE), ("\x01Ole10Native", STREAM)], "x.doc"),
-        (LEGACY_PPT + [("\x01Ole10Native", STREAM)], "x.ppt"),
+        LEGACY_DOC + [("Macros", STORAGE), ("VBA", STORAGE)],
+        LEGACY_XLS + [("_VBA_PROJECT_CUR", STORAGE)],
+        LEGACY_DOC + [("ObjectPool", STORAGE), ("Ole10Native", STREAM)],
+        LEGACY_PPT + [("Ole10Native", STREAM)],
+        LEGACY_DOC + [("ObjectPool", STORAGE), ("Package", STREAM)],
     ],
 )
-def test_legacy_office_with_vba_or_a_packaged_file_is_refused(entries, filename):
-    assert _refusal(make_cfb(entries), filename) == "ACTIVE_CONTENT"
+def test_an_embedded_ole_object_with_vba_or_a_packaged_file_is_refused(entries):
+    """The Compound File reader guards OLE objects embedded in OpenDocument files."""
+    with pytest.raises(AdminFileRejected) as refused:
+        formats._refuse_active_ole(make_cfb(entries))
+    assert refused.value.code == "ACTIVE_CONTENT"
+    formats._refuse_active_ole(make_cfb([("Equation Native", STREAM)]))
 
 
-def test_legacy_office_must_be_the_kind_its_extension_claims():
-    assert _refusal(make_cfb(LEGACY_DOC), "x.xls") == "MIME_MISMATCH"
-    assert _refusal(make_cfb([("Contents", STREAM)]), "x.doc") == "MALFORMED_FILE"
-    assert _refusal(make_cfb(LEGACY_DOC)[:600], "x.doc") == "MALFORMED_FILE"
-
-
-def test_a_cyclic_directory_chain_is_refused_not_followed():
+def test_a_damaged_or_cyclic_compound_file_is_refused_not_followed():
+    for content in (make_cfb(LEGACY_DOC)[:600], bytes(1024)):
+        with pytest.raises(AdminFileRejected):
+            formats._cfb_entry_names(content)
     content = bytearray(make_cfb(LEGACY_DOC))
     content[512 + 4:512 + 8] = (1).to_bytes(4, "little")  # sector 1 points to itself
-    assert _refusal(bytes(content), "x.doc") == "MALFORMED_FILE"
+    with pytest.raises(AdminFileRejected):
+        formats._cfb_entry_names(bytes(content))
 
 
 def test_opendocument_rules():
@@ -150,7 +160,6 @@ def test_an_opendocument_never_smuggles_a_package_or_a_macro():
     for objects in ({"Object 1": packaged}, {"Object 2": macro_doc}, {"Object 3": make_ooxml("docx")}):
         assert _refusal(make_odf(formats.ODT, objects=objects), "x.odt") == "ACTIVE_CONTENT", objects
     assert _refusal(make_odf(formats.ODT, nested_macro=True), "x.odt") == "ACTIVE_CONTENT"
-    assert _refusal(make_cfb(LEGACY_DOC + [("ObjectPool", STORAGE), ("Package", STREAM)]), "x.doc") == "ACTIVE_CONTENT"
 
 
 _TYPES = ('<?xml version="1.0" encoding="{enc}"?>'
@@ -275,7 +284,8 @@ def test_a_crafted_allocation_table_is_refused_before_it_is_built():
     struct.pack_into("<128I", content, 1001 * 512, *range(109, 236), 1001)
     struct.pack_into("<128I", content, 1002 * 512, *range(236, 363), 0xFFFFFFFE)
     started = time.perf_counter()
-    assert _refusal(bytes(content), "x.doc") == "MALFORMED_FILE"
+    with pytest.raises(AdminFileRejected):
+        formats._cfb_entry_names(bytes(content))
     assert time.perf_counter() - started < 1.0
 
 
@@ -294,6 +304,7 @@ def test_the_name_never_decides(content, filename, code):
 
 
 @pytest.mark.parametrize("filename", ["programa.exe", "script.js", "pagina.html", "modelo.docm",
+                                      "formulario.doc", "planilha.xls", "apresentacao.ppt",
                                       "atalho.gdoc", "sem-extensao"])
 def test_other_types_are_unsupported(filename):
     assert mime_for_filename(filename) is None
@@ -376,7 +387,7 @@ def test_a_docx_is_published_listed_as_docx_and_downloaded_intact_by_a_student(e
     assert viewed == content and view_name.endswith(".docx"), "Visualizar of a DOCX downloads it under its name"
 
 
-@pytest.mark.parametrize("extension", ["xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp"])
+@pytest.mark.parametrize("extension", ["xlsx", "pptx", "odt", "ods", "odp"])
 def test_every_other_editable_format_completes_the_pipeline(env, extension):
     content = VALID_SAMPLES[extension]()
     row = _publish(env, content, f"modelo.{extension}", f"Modelo {extension}")
@@ -404,10 +415,16 @@ def test_a_macro_document_is_refused_after_upload_and_never_published(env):
     assert "macros" in body["message"]
 
 
-def test_an_executable_is_refused_at_issue(env):
+@pytest.mark.parametrize(("filename", "mime"), [
+    ("programa.exe", "application/x-msdownload"),
+    ("formulario.doc", "application/msword"),
+    ("planilha.xls", "application/vnd.ms-excel"),
+    ("apresentacao.ppt", "application/vnd.ms-powerpoint"),
+])
+def test_an_executable_or_a_legacy_office_file_is_refused_at_issue(env, filename, mime):
     _as_admin(env)
     submission = _submission(env)
-    response = _issue(env, submission, SLOTS[0], b"MZ\x90\x00", "programa.exe", "application/x-msdownload")
+    response = _issue(env, submission, SLOTS[0], b"\xd0\xcf\x11\xe0 not accepted", filename, mime)
     assert response.status_code in (400, 415, 422) and response.get_json()["error"] == "UNSUPPORTED_FILE_TYPE"
 
 

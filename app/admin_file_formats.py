@@ -15,17 +15,17 @@ extension claims:
   but hyperlinks, no DTD, CRC-checked, bounded expansion.  An embedded Office
   package (the workbook behind a chart) is admitted only when it passes the same
   rules itself, one level deep;
-* legacy Word / Excel / PowerPoint (``.doc`` / ``.xls`` / ``.ppt``) through a
-  bounded Compound File reader: the kind's main stream must exist; VBA project
-  storages, packaged OLE objects (``\\x01Ole10Native``, which carry arbitrary
-  files) and embedded Office packages (``Package``) are refused.  Macros a
-  legacy PowerPoint or a Word 6/95 file keeps inside its main stream, and Excel
-  4 macro sheets of a legacy workbook, are not detected: the file is only ever
-  served as an attachment, and Office opens downloaded files in Protected View;
 * OpenDocument text / spreadsheet / presentation: the ODF ``mimetype`` entry
   stored first, no Basic or script folder at any depth, no encrypted package,
   no nested package, no embedded OLE object holding VBA or a packaged file,
-  plus the same ZIP safety rules.
+  plus the same ZIP safety rules.  An embedded OLE object (a Compound File) is
+  read by a bounded directory reader.
+
+Legacy binary Office files (``.doc`` / ``.xls`` / ``.ppt``) are NOT admin-file
+formats in this release (owner decision 2026-12-02): macros a legacy PowerPoint
+or Word 6/95 file keeps inside its main stream, and Excel 4.0 sheets of a legacy
+workbook, cannot be detected without parsing those binary formats.  Their
+support is deferred (docs/specs/ADMIN-FILES-01.md).
 
 Every refusal is an ``AdminFileRejected`` with a fixed code that is also a
 valid ``storage_upload_intents.rejection_code``.
@@ -53,9 +53,6 @@ from app.file_validation import MIME_BY_EXTENSION as _MEDIA_MIME_BY_EXTENSION, d
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-DOC = "application/msword"
-XLS = "application/vnd.ms-excel"
-PPT = "application/vnd.ms-powerpoint"
 ODT = "application/vnd.oasis.opendocument.text"
 ODS = "application/vnd.oasis.opendocument.spreadsheet"
 ODP = "application/vnd.oasis.opendocument.presentation"
@@ -64,7 +61,6 @@ ODP = "application/vnd.oasis.opendocument.presentation"
 ADMIN_FILE_MIME_BY_EXTENSION = {
     **_MEDIA_MIME_BY_EXTENSION,
     "docx": DOCX, "xlsx": XLSX, "pptx": PPTX,
-    "doc": DOC, "xls": XLS, "ppt": PPT,
     "odt": ODT, "ods": ODS, "odp": ODP,
 }
 ADMIN_FILE_MIME_TYPES = tuple(dict.fromkeys(ADMIN_FILE_MIME_BY_EXTENSION.values()))
@@ -72,7 +68,7 @@ ADMIN_FILE_MIME_TYPES = tuple(dict.fromkeys(ADMIN_FILE_MIME_BY_EXTENSION.values(
 INLINE_MIME_TYPES = frozenset(_MEDIA_MIME_BY_EXTENSION.values())
 
 UNSUPPORTED_MESSAGE = (
-    "Envie um arquivo PDF, PNG ou JPEG, ou um documento do Word, Excel, PowerPoint ou OpenDocument."
+    "Envie um arquivo PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS ou ODP."
 )
 MIME_MISMATCH_MESSAGE = "A extensão não corresponde ao conteúdo do arquivo."
 MALFORMED_MESSAGE = "O arquivo está vazio, protegido ou malformado."
@@ -236,19 +232,14 @@ def _validate_ooxml(content: bytes, mime: str, depth: int = 0) -> None:
         raise AdminFileRejected("MALFORMED_FILE") from None
 
 
-# --------------------------------------------------------------- Compound File (legacy)
+# ------------------------------------------- Compound File (embedded OLE objects in ODF)
 
 _CFB_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _FREE, _END_OF_CHAIN = 0xFFFFFFFF, 0xFFFFFFFE
 _MAX_DIRECTORY_ENTRIES = 10_000
-_LEGACY_MAIN_STREAMS = {
-    DOC: frozenset({"worddocument"}),
-    XLS: frozenset({"workbook", "book"}),
-    PPT: frozenset({"powerpoint document"}),
-}
 #: Storage / stream names that hold a VBA project, a packaged (arbitrary) file, or an embedded
 #: Office file (``Package``: it could be a macro-enabled one).
-_LEGACY_ACTIVE_NAMES = frozenset({"_vba_project_cur", "_vba_project", "vba", "macros", "\x01ole10native",
+_OLE_ACTIVE_NAMES = frozenset({"_vba_project_cur", "_vba_project", "vba", "macros", "\x01ole10native",
                                   "package"})
 
 
@@ -314,16 +305,6 @@ def _cfb_entry_names(content: bytes) -> list[tuple[str, int]]:
     return names
 
 
-def _validate_legacy_office(content: bytes, mime: str) -> None:
-    names = _cfb_entry_names(content)
-    if any(name in _LEGACY_ACTIVE_NAMES for name, _type in names):
-        raise AdminFileRejected("ACTIVE_CONTENT")
-    streams = {name for name, object_type in names if object_type == 2}
-    if not streams & _LEGACY_MAIN_STREAMS[mime]:
-        other = any(streams & main for kind, main in _LEGACY_MAIN_STREAMS.items() if kind != mime)
-        raise AdminFileRejected("MIME_MISMATCH" if other else "MALFORMED_FILE")
-
-
 # ------------------------------------------------------------------------ OpenDocument
 
 _ODF_FORBIDDEN_PART = re.compile(
@@ -347,7 +328,7 @@ def _refuse_active_ole(data: bytes) -> None:
         embedded = _cfb_entry_names(data)
     except AdminFileRejected:
         raise AdminFileRejected("ACTIVE_CONTENT") from None
-    if any(name in _LEGACY_ACTIVE_NAMES for name, _type in embedded):
+    if any(name in _OLE_ACTIVE_NAMES for name, _type in embedded):
         raise AdminFileRejected("ACTIVE_CONTENT")
 
 
@@ -452,8 +433,6 @@ def validate_admin_file(content: bytes, mime: str) -> None:
     try:
         if mime in _OOXML_KINDS:
             _validate_ooxml(content, mime)
-        elif mime in _LEGACY_MAIN_STREAMS:
-            _validate_legacy_office(content, mime)
         else:
             _validate_odf(content, mime)
     except AdminFileRejected as exc:

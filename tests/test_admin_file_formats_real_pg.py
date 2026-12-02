@@ -15,7 +15,7 @@ from __future__ import annotations
 import pytest
 
 from app import pg_schema
-from app.admin_file_formats import DOCX, XLS
+from app.admin_file_formats import DOCX, XLSX
 from tests.prod1_v20_support import drop_pg_v20_objects
 from tests.storage_mp1_pg_support import PG_URL, Registry, raw_connection
 from tests.storage_s3a_support import canonical_admin_row, canonical_request_row, insert_sql, object_row_for
@@ -154,7 +154,7 @@ def test_a_v19_that_is_not_the_frozen_one_is_refused_untouched(database, tamper)
     assert _meta(database) == (19, pg_schema._PG_V19_CONTRACT_SHA256)
 
 
-@pytest.mark.parametrize("mime", [DOCX, XLS])
+@pytest.mark.parametrize("mime", [DOCX, XLSX])
 def test_an_editable_document_is_an_arquivo_never_a_comprovante(database, mime):
     assert _verdict(database, "admin_arquivos", canonical_admin_row(mime_type=mime), object_mime=mime)
     assert _verdict(database, "storage_upload_intents",
@@ -164,7 +164,7 @@ def test_an_editable_document_is_an_arquivo_never_a_comprovante(database, mime):
                         dict(INTENT, id="e" * 32, purpose="comprovante", declared_mime_type=mime))
 
 
-@pytest.mark.parametrize("mime", ["application/x-msdownload", "text/html"])
+@pytest.mark.parametrize("mime", ["application/x-msdownload", "text/html", "application/msword"])
 def test_no_other_type_becomes_legal(database, mime):
     assert not _verdict(database, "storage_upload_intents",
                         dict(INTENT, id="f" * 32, purpose="admin_arquivo", declared_mime_type=mime))

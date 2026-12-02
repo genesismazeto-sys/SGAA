@@ -15,7 +15,7 @@ import sqlite3
 import pytest
 
 from app import pg_schema, prod1_admin_file_formats_ddl, prod1_schema
-from app.admin_file_formats import DOCX, ODS, PPT
+from app.admin_file_formats import DOCX, ODS, PPTX
 from tests.prod1_v20_support import revert_prod1_v20_to_v19
 from tests.storage_s3a_support import (
     NEW_OBJECT,
@@ -138,7 +138,7 @@ def test_a_failing_statement_rolls_the_whole_migration_back(monkeypatch):
 # ---------------------------------------------------------------- database verdicts
 
 
-@pytest.mark.parametrize("mime", [DOCX, ODS, PPT])
+@pytest.mark.parametrize("mime", [DOCX, ODS, PPTX])
 def test_an_editable_document_is_a_legal_canonical_arquivo(mime):
     conn = _head()
     assert _accepts(conn, "admin_arquivos", canonical_admin_row(mime_type=mime, original_filename="anexo.x"))
@@ -146,7 +146,7 @@ def test_an_editable_document_is_a_legal_canonical_arquivo(mime):
                                                          declared_mime_type=mime))
 
 
-@pytest.mark.parametrize("mime", [DOCX, ODS, PPT])
+@pytest.mark.parametrize("mime", [DOCX, ODS, PPTX])
 def test_an_editable_document_is_never_a_comprovante(mime):
     conn = _head()
     assert not _accepts(conn, "requisicao_arquivos", canonical_request_row(mime_type=mime))
@@ -156,6 +156,7 @@ def test_an_editable_document_is_never_a_comprovante(mime):
 
 
 @pytest.mark.parametrize("mime", ["application/x-msdownload", "text/html", "application/zip",
+                                  "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
                                   "application/vnd.ms-word.document.macroEnabled.12"])
 def test_no_other_type_becomes_legal(mime):
     conn = _head()

@@ -11,8 +11,9 @@ Risk tier: R2 (schema change; upload validation widened behind the unchanged ARQ
 
 ## 1. Outcome
 
-- Novo Arquivo / Editar Arquivo accept PDF, PNG, JPEG, DOCX, XLSX, PPTX, DOC, XLS, PPT, ODT, ODS
-  and ODP, up to the existing 16 MiB. The file is decided by its bytes and must match its extension.
+- Novo Arquivo / Editar Arquivo accept PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS and ODP, up to
+  the existing 16 MiB (A2: DOC / XLS / PPT deferred). The file is decided by its bytes and must
+  match its extension.
 - The Tipo column shows the original extension (DOCX, XLSX, …), as it already does for PDF.
 - A student with access downloads a visible file byte-identical under its original name and
   extension; Visualizar of a type a browser cannot show inline downloads it under that name.
@@ -37,12 +38,11 @@ Risk tier: R2 (schema change; upload validation widened behind the unchanged ARQ
 ## 3. Target design
 
 - **Format owner** `app/admin_file_formats.py`: the admin-file extension → MIME map, the content
-  detector `detect_admin_file_mime(content, extension)` and its refusal codes. PDF / PNG / JPEG
+  validator `validate_admin_file(content, mime)` and its refusal codes. PDF / PNG / JPEG
   through `app.file_validation`; OOXML through a generalized `app.docx_validation` package check
-  (same rules, per-kind main content type; `validate_docx` unchanged); legacy Office through a
-  bounded Compound File reader (required main stream; VBA storages and packaged OLE objects
-  refused); OpenDocument through the ZIP rules plus the ODF `mimetype` entry (Basic / Scripts macro
-  folders and encrypted packages refused).
+  (same rules, per-kind main content type; `validate_docx` unchanged); OpenDocument through the ZIP rules plus the ODF `mimetype` entry (Basic / Scripts macro
+  folders and encrypted packages refused; an embedded OLE object is read by a bounded Compound
+  File directory reader).
 - **Purpose-aware pipeline**: the intent issue and the stored-object verification choose the
   comprovante or admin-file rules by intent purpose; the JS client chooses its map by
   `data-direct-upload-purpose`; the admin input's `accept` lists the admin formats.
@@ -61,9 +61,15 @@ Risk tier: R2 (schema change; upload validation widened behind the unchanged ARQ
 
 - D1 — No rename or conversion of a `.gdoc` / `.gsheet` link file (it holds no document); Google
   Docs files are uploaded as their DOCX / XLSX / PPTX / PDF / ODF export.
-- D2 — Macro-capable variants (`.docm`, `.xlsm`, `.pptm`, templates) and executables stay refused;
-  legacy PowerPoint macros live inside the main stream and are not detected (residual risk; served
-  only as attachment, Office opens downloaded files in Protected View).
+- D2 — Macro-capable variants (`.docm`, `.xlsm`, `.pptm`, templates), Excel 4.0 macro sheets, DDE
+  links and Word DDE fields, program actions, ODF script / macro URLs and DDE, packaged OLE files
+  (also inline in ODF) and executables stay refused, judged on parsed XML values; an embedded Office
+  package (a chart's workbook) is admitted only when it passes the same rules, one level deep.
+  Worksheet cell parts and shared strings are not value-scanned (bulk data, none of the constructs).
+- D5 — Legacy binary Office (DOC / XLS / PPT) is not an admin-file format in this release (A2):
+  macros kept inside a legacy main stream cannot be detected without parsing the binary formats, and
+  the owner does not accept relying on Office Protected View. DEFERRED: legacy support needs a
+  binary-format macro detector (or conversion) and its own SPEC.
 - D3 — `BUSINESS_DOCUMENT_MIME_TYPES` widens; the comprovante restriction stays at the request
   tables' triggers (unchanged) and at the new intent CHECK.
 - D4 — The production migration is a separate, owner-authorized GF1 run (pre-migration generation,
@@ -80,9 +86,13 @@ Open decisions: none.
 
 - Allowed: the modules named in §2–§3, `app/prod1_schema.py`, `app/pg_schema.py`,
   `app/db_maintenance.py`, `app/pg_migrate_from_sqlite.py`, new `app/prod1_admin_file_formats_ddl.py`,
-  `app/prod1_admin_file_formats_v20.py`, `app/views/admin/arquivos.py`, `app/views/aluno.py`
-  (Visualizar disposition only), the version pins of the test suite, new tests, `PROJECT_STATE.md`,
-  `docs/specs/README.md`, this SPEC.
+  `app/prod1_admin_file_formats_v20.py`, `app/prod1_document_templates_v19.py` (its migration now
+  validates its own frozen contract), `app/storage/upload_intents.py`, `app/docx_validation.py`
+  (opt-in hooks; `validate_docx` unchanged), `app/views/admin/arquivos.py`, `app/views/aluno.py`
+  (Visualizar disposition only), `templates/base.html` / `templates/base_aluno.html`
+  (`static_asset_version`), the version pins and revert chain of the test suite, new tests,
+  `PROJECT_STATE.md`, `docs/specs/README.md`, this SPEC. `app/storage/object_backup.py` follows the
+  widened set through the shared constant without an edit.
 - Out of scope: comprovante rules, the activity DOCX templates' behaviour, the Supabase bucket
   configuration (verified, not changed, unless it refuses the types: then a gated DEV/PROD action).
 
@@ -116,6 +126,22 @@ this phase.
   byte-identical by a student; DOCX refused as a comprovante.
 - T2/T3 per TEP: schema-version pins, storage, ARQUIVOS and comprovante suites.
 
-## 12. Closure
+## 12. Amendments
+
+- A1 (2026-12-02, non-material: stricter) — The independent R2 review returned FAIL on `71b5896`
+  (MATERIAL: Excel 4.0 macro sheets in XLSX; packaged OLE files inside ODF). Fixed in `070db93`,
+  `d4a9aad` (checks on parsed XML values, inline ODF OLE) and `1154d77` (bounded memory, Word DDE
+  fields, ODF macro listeners); targeted recheck PASS on `d4a9aad`.
+- A2 (2026-12-02, owner decision, material and decided by the owner) — DOC / XLS / PPT removed from
+  the admin-file set and from the v20 domain at every layer (validator, schema constant and both
+  engines' CHECKs / custody function, browser map, input `accept`); legacy support deferred (D5).
+  v20 was never applied outside test databases, so the v20 contract is amended in place.
+- Process deviation (recorded, not hidden) — `docs/OPERATING_MODEL.md` §8 requires the R2
+  independent review BEFORE the risky slice lands. Slice 1 (`71b5896`, schema v20) was pushed to
+  the development branch before the review ran; the review then found two MATERIAL defects, fixed
+  before any deployment. No production or DEV state was affected. Remedy for later phases: the R2
+  review runs on the local commit before `git push`.
+
+## 13. Closure
 
 (filled at close)
