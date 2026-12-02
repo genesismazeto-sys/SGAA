@@ -49,10 +49,10 @@ from werkzeug.utils import secure_filename
 
 from app.admin_access import _admin_can, _load_admin_access_context
 from app.arquivos import ArquivoError, update_arquivo
-from app.comprovante_file_validation import MIME_BY_EXTENSION
+from app.admin_file_formats import ADMIN_FILE_MIME_TYPES, INLINE_MIME_TYPES, UNSUPPORTED_MESSAGE, mime_for_filename
 from app.db import lock_admin_arquivo, write_transaction
 from app.prod1_document_custody_ddl import LEGACY_LOCAL_LOCATOR_MAX_LENGTH
-from app.prod1_storage_ddl import BUSINESS_DOCUMENT_MAX_BYTES, BUSINESS_DOCUMENT_MIME_TYPES
+from app.prod1_storage_ddl import BUSINESS_DOCUMENT_MAX_BYTES
 from app.storage import custody_common
 from app.storage import document_copies
 from app.storage import mirror_outbox
@@ -266,12 +266,10 @@ def issue_arquivo_document(conn, session_obj, *, actor_user_id: int, payload) ->
             raise documents.RequestDocumentError("ARQUIVO_NOT_REPLACEABLE", NOT_REPLACEABLE_MESSAGE, 409)
 
     original = str(payload.get("filename") or "").replace("\\", "/").rsplit("/", 1)[-1].strip()[:255]
-    extension = original.rsplit(".", 1)[-1].lower() if "." in original else ""
-    expected_mime = MIME_BY_EXTENSION.get(extension)
+    expected_mime = mime_for_filename(original)
     declared_mime = payload.get("mime_type")
-    if not expected_mime or declared_mime not in BUSINESS_DOCUMENT_MIME_TYPES:
-        raise documents.RequestDocumentError(
-            "UNSUPPORTED_FILE_TYPE", "Envie somente arquivos PDF, PNG ou JPEG.")
+    if not expected_mime or declared_mime not in ADMIN_FILE_MIME_TYPES:
+        raise documents.RequestDocumentError("UNSUPPORTED_FILE_TYPE", UNSUPPORTED_MESSAGE)
     if declared_mime != expected_mime:
         raise documents.RequestDocumentError(
             "MIME_MISMATCH", "A extensão não corresponde ao conteúdo do arquivo.")
@@ -539,6 +537,15 @@ def edit_arquivo(conn, session_obj, *, actor_user_id: int, arquivo_id: int, form
 def is_canonical(row) -> bool:
     """Canonical custody wins whenever a canonical reference exists."""
     return row is not None and row["storage_object_id"] is not None
+
+
+def serves_as_attachment(conn, row) -> bool:
+    """A canonical file a browser cannot show inline (an editable document) always
+    downloads under its original name, from Visualizar as from Baixar.  The type is
+    the canonical object's (the verified bytes), never the row's own metadata."""
+    obj = conn.execute("SELECT mime_type FROM storage_objects WHERE id=?",
+                       (int(row["storage_object_id"]),)).fetchone()
+    return obj is not None and str(obj["mime_type"]) not in INLINE_MIME_TYPES
 
 
 def canonical_document(conn, row, *, download: bool) -> document_copies.DocumentRead:

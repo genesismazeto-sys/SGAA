@@ -14,8 +14,9 @@ deliberately independent of Flask and of request handling:
   the explicit CLI (``python -m app.pg_schema provision``) and never from
   ``init_db`` or from request-time ``ensure_*`` paths.
 * ``upgrade_pg_schema`` is the only in-place change: an exact prod-1/v16, v17
-  or v18 schema becomes v19 (the v17 trigger, the return notification CHECK
-  and the v19 document-template tables), also
+  v18 or v19 schema becomes v20 (the v17 trigger, the return notification
+  CHECK, the v19 document-template tables and the v20 admin-file document
+  types), also
   reachable only through the explicit CLI (``python -m app.pg_schema
   upgrade``).
 * ``validate_pg_schema`` is strictly read-only: it checks material catalog
@@ -87,6 +88,7 @@ from app.prod1_request_reclassification_ddl import (
 from app.prod1_storage_ddl import (
     BUSINESS_DOCUMENT_MAX_BYTES,
     BUSINESS_DOCUMENT_MIME_TYPES,
+    COMPROVANTE_MIME_TYPES,
     DRIVE_ID_MAX_LENGTH,
     DRIVE_SYNC_STATES,
     ERROR_CODE_MAX_LENGTH,
@@ -116,9 +118,10 @@ from app.prod1_document_templates_ddl import (
     DOCUMENT_TEMPLATES_V19_TABLES,
     DOCX_MIME_TYPE,
 )
+from app.prod1_admin_file_formats_ddl import ADMIN_FILE_FORMATS_V20_DETAILS_JSON
 
 PG_SCHEMA_EPOCH = "prod-1"
-PG_SCHEMA_VERSION = 19
+PG_SCHEMA_VERSION = 20
 PG_SCHEMA_META_TABLE = "pg_schema_meta"
 PG_SCHEMA_META_ID = 1
 PG_BUSINESS_RULE_SQLSTATE = "SG001"
@@ -499,6 +502,9 @@ def _storage_upload_intents_spec():
             _ck(t, "window", "expires_at > issued_at AND sweep_after >= expires_at"),
             _ck(t, "requisicao_binding", "purpose = 'comprovante' OR requisicao_id IS NULL"),
             _ck(t, "admin_arquivo_binding", "purpose = 'admin_arquivo' OR admin_arquivo_id IS NULL"),
+            # v20: only an ARQUIVOS intent declares an editable document.
+            _ck(t, "comprovante_type",
+                f"purpose = 'admin_arquivo' OR declared_mime_type IN ({_in_list(COMPROVANTE_MIME_TYPES)})"),
             _ck(t, "rejected_code", "(state = 'rejected') = (rejection_code IS NOT NULL)"),
             _ck(
                 t,
@@ -2239,6 +2245,18 @@ END;
 $fn$
 """
 
+# v20: the canonical ARQUIVOS branch accepts every business document type
+# (the SQLite trigger of the same name).  The v19 body stays recorded: the
+# in-place upgrade replaces only that exact predecessor.
+_PG_V19_ARQUIVOS_CUSTODY_DEFINITION = PG_TRIGGER_FUNCTIONS["fn_admin_arquivos_custody"]
+_PG_V19_CANONICAL_MIME_CLAUSE = "OR NEW.mime_type IS NULL OR NEW.mime_type NOT IN ('application/pdf','image/png','image/jpeg')"
+assert _PG_V19_ARQUIVOS_CUSTODY_DEFINITION.count(_PG_V19_CANONICAL_MIME_CLAUSE) == 1
+PG_TRIGGER_FUNCTIONS["fn_admin_arquivos_custody"] = _PG_V19_ARQUIVOS_CUSTODY_DEFINITION.replace(
+    _PG_V19_CANONICAL_MIME_CLAUSE,
+    "OR NEW.mime_type IS NULL OR NEW.mime_type NOT IN ("
+    + ",".join(f"'{mime}'" for mime in BUSINESS_DOCUMENT_MIME_TYPES) + ")",
+)
+
 PG_TRIGGERS = (
     _trigger(
         "trg_atividade_versao_prev_same_eixo_insert",
@@ -2466,6 +2484,7 @@ PG_SCHEMA_MIGRATIONS_SEED = (
     (17, "request_reclassification", REQUEST_RECLASSIFICATION_V17_DETAILS_JSON),
     (18, "return_notifications", RETURN_NOTIFICATIONS_V18_DETAILS_JSON),
     (19, "document_templates", DOCUMENT_TEMPLATES_V19_DETAILS_JSON),
+    (20, "admin_file_formats", ADMIN_FILE_FORMATS_V20_DETAILS_JSON),
 )
 
 
@@ -3602,12 +3621,18 @@ def _function_body(definition):
 #: Functions whose body an in-place upgrade replaced.  The trigger declaration
 #: and the version marker cannot show that the body was replaced, so
 #: ``validate_pg_schema`` compares these bodies with the contract.
-PG_UPGRADED_FUNCTIONS = ("fn_requisicoes_snapshot_immutable",)
+PG_UPGRADED_FUNCTIONS = ("fn_requisicoes_snapshot_immutable", "fn_admin_arquivos_custody")
 
 #: Frozen predecessors accepted by the explicit, transactional upgrade.
 _PG_V16_CONTRACT_SHA256 = "499c03e5a368bb061347e3a1acbe84558f85af098d6d28d50084a21e1095a465"
 _PG_V17_CONTRACT_SHA256 = "09f618d08de0c39c0d8e2c04fc181c1c9f15e8ea3d10180d31815752cee0ebfa"
 _PG_V18_CONTRACT_SHA256 = "2b492b2a80a86f8d548f77193ffdc3c1d4e653da3ccd4213ad3cb1136267bfff"
+_PG_V19_CONTRACT_SHA256 = "bc983d13ce9b54917ca75ccb0bf2ab687ba54153ccb3d352dca3238754a9c36c"
+#: v20 domain changes: (table, CHECK name) whose frozen v19 values were PDF / PNG / JPEG.
+_PG_V20_WIDENED_CHECKS = (
+    ("storage_objects", "ck_storage_objects_mime_type"),
+    ("storage_upload_intents", "ck_storage_upload_intents_declared_mime_type"),
+)
 _PG_V16_SNAPSHOT_FUNCTION_BODY = """
 BEGIN
   IF NEW.atividade_versao_id IS DISTINCT FROM OLD.atividade_versao_id
@@ -3641,13 +3666,49 @@ def _create_v19_objects(connection):
     connection.execute(_seed_row_statement(19))
 
 
-def upgrade_pg_schema(connection):
-    """Upgrade a frozen v16, v17 or v18 contract to v19; caller owns the transaction.
+def _check_spec(table, name):
+    return next(c for c in PG_TABLE_SPECS[table]["checks"] if c["name"] == name)
 
-    v19 only adds the two document-template tables (their index, triggers and
-    migration row 19). Starting from v16 or v17 also applies the earlier
-    steps: the v17 trigger replacement and the v18 notification CHECK. No
-    existing row changes. The metadata row serializes concurrent upgrades.
+
+def _upgrade_v19_to_v20(connection):
+    """v20: the business document domain widens for admin ARQUIVOS (no row changes).
+
+    Refused unless the two CHECKs and ``fn_admin_arquivos_custody`` are exactly
+    the frozen v19 ones; the new comprovante-type CHECK is validated by
+    PostgreSQL against every existing intent when it is added.
+    """
+    catalog = {(c["table"], c["name"]): c for c in _catalog_constraints(connection)}
+    for table, name in _PG_V20_WIDENED_CHECKS:
+        old = catalog.get((table, name))
+        if old is None or re.findall(r"'([^']*)'", old["definition"]) != list(COMPROVANTE_MIME_TYPES):
+            raise PostgresSchemaIncompatibleError(f"{name} is not the frozen v19 CHECK")
+    function = "fn_admin_arquivos_custody"
+    if _schema_function_sources(connection, (function,)).get(function) != _function_body(
+        _PG_V19_ARQUIVOS_CUSTODY_DEFINITION
+    ):
+        raise PostgresSchemaIncompatibleError(f"{function} is not the frozen v19 body")
+    for table, name in _PG_V20_WIDENED_CHECKS:
+        check = _check_spec(table, name)
+        connection.execute(f'ALTER TABLE {table} DROP CONSTRAINT "{name}", '
+                           f'ADD CONSTRAINT "{name}" CHECK ({check["expression"]})')
+    added = _check_spec("storage_upload_intents", "ck_storage_upload_intents_comprovante_type")
+    connection.execute(f'ALTER TABLE storage_upload_intents ADD CONSTRAINT "{added["name"]}" '
+                       f'CHECK ({added["expression"]})')
+    connection.execute(
+        PG_TRIGGER_FUNCTIONS[function].strip().replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION", 1)
+    )
+    connection.execute(_seed_row_statement(20))
+
+
+def upgrade_pg_schema(connection):
+    """Upgrade a frozen v16, v17, v18 or v19 contract to v20; caller owns the transaction.
+
+    v20 widens the business document domain for admin ARQUIVOS (two CHECKs
+    replaced, one added, ``fn_admin_arquivos_custody`` replaced, migration row
+    20). Starting earlier also applies the earlier steps: the v17 trigger
+    replacement, the v18 notification CHECK and the v19 document-template
+    tables. No existing row changes. The metadata row serializes concurrent
+    upgrades.
     """
     _require_server_encoding(connection)
     meta = _fetch(
@@ -3660,10 +3721,11 @@ def upgrade_pg_schema(connection):
     version, digest = int(meta[0][2]), str(meta[0][3])
     if version == PG_SCHEMA_VERSION:
         return {"status": "already_current", **validate_pg_schema(connection)}
-    predecessors = {16: _PG_V16_CONTRACT_SHA256, 17: _PG_V17_CONTRACT_SHA256, 18: _PG_V18_CONTRACT_SHA256}
+    predecessors = {16: _PG_V16_CONTRACT_SHA256, 17: _PG_V17_CONTRACT_SHA256, 18: _PG_V18_CONTRACT_SHA256,
+                    19: _PG_V19_CONTRACT_SHA256}
     if version not in predecessors or digest != predecessors[version]:
         raise PostgresSchemaIncompatibleError(
-            f"in-place upgrade starts only from frozen prod-1/v16, v17 or v18 (found version {version})"
+            f"in-place upgrade starts only from frozen prod-1/v16, v17, v18 or v19 (found version {version})"
         )
     migrations = _fetch(
         connection,
@@ -3698,7 +3760,9 @@ def upgrade_pg_schema(connection):
         connection.execute(f'ALTER TABLE requisicao_email_eventos DROP CONSTRAINT "{check["name"]}", '
                            f'ADD CONSTRAINT "{check["name"]}" CHECK ({check["expression"]})')
         connection.execute(_seed_row_statement(18))
-    _create_v19_objects(connection)
+    if version < 19:
+        _create_v19_objects(connection)
+    _upgrade_v19_to_v20(connection)
     connection.execute(
         f"UPDATE {PG_SCHEMA_META_TABLE} SET schema_version = {PG_SCHEMA_VERSION}, "
         f"contract_sha256 = '{PG_CONTRACT_SHA256}', applied_at = {PG_UTC_NOW_FUNCTION}() "
@@ -3789,7 +3853,7 @@ def provision_database(database_url):
 
 
 def upgrade_database(database_url):
-    """Upgrade ``database_url`` from v16/v17/v18 to v19 in one transaction."""
+    """Upgrade ``database_url`` from v16/v17/v18/v19 to v20 in one transaction."""
     connection = _connect_database(database_url)
     try:
         result = upgrade_pg_schema(connection)
@@ -3809,7 +3873,7 @@ _USAGE = (
     "DATABASE_URL must be a PostgreSQL URL. 'provision' creates the baseline\n"
     "from an empty schema or is a no-op when it already matches; it never\n"
     "drops, alters or repairs an existing schema. 'upgrade' moves an exact\n"
-    "prod-1/v16, v17 or v18 schema to v19 in one transaction; v19 is a\n"
+    "prod-1/v16, v17, v18 or v19 schema to v20 in one transaction; v20 is a\n"
     "validated no-op. Existing data is preserved and nothing is backfilled.\n"
 )
 

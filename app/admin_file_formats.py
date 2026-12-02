@@ -1,0 +1,300 @@
+"""The document formats an administrator may publish in Admin -> Arquivos.
+
+Admin files are downloadable institutional resources (forms, annexes,
+spreadsheets, presentations), not request evidence: comprovantes keep
+``app.comprovante_file_validation`` (PDF / PNG / JPEG).  This module owns the
+admin-file extension -> MIME map and decides from the bytes alone, never from
+the name or a browser-declared type, whether a file is the document its
+extension claims:
+
+* PDF, PNG and JPEG through ``app.file_validation``;
+* Word, Excel and PowerPoint (OOXML) through the package rules of
+  ``app.docx_validation`` with each kind's main content type: no macro-enabled
+  or template package, no VBA, ActiveX, embedded OLE object or executable, no
+  external relationship but hyperlinks, no DTD, CRC-checked, bounded expansion;
+* legacy Word / Excel / PowerPoint (``.doc`` / ``.xls`` / ``.ppt``) through a
+  bounded Compound File reader: the kind's main stream must exist; VBA project
+  storages and packaged OLE objects (``\\x01Ole10Native``, which carry arbitrary
+  files) are refused.  Macros a legacy PowerPoint keeps inside its main stream,
+  and Excel 4 macro sheets, are not detected: the file is only ever served as an
+  attachment, and Office opens downloaded files in Protected View;
+* OpenDocument text / spreadsheet / presentation: the ODF ``mimetype`` entry
+  stored first, no Basic or script folders, no encrypted package, plus the same
+  ZIP safety rules.
+
+Every refusal is an ``AdminFileRejected`` with a fixed code that is also a
+valid ``storage_upload_intents.rejection_code``.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import struct
+import zipfile
+import zlib
+
+from app.docx_validation import (
+    DocxRejected,
+    MAX_ENTRIES,
+    MAX_UNCOMPRESSED_BYTES,
+    validate_ooxml_package,
+)
+from app.file_validation import MIME_BY_EXTENSION as _MEDIA_MIME_BY_EXTENSION, detect_supported_mime
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+DOC = "application/msword"
+XLS = "application/vnd.ms-excel"
+PPT = "application/vnd.ms-powerpoint"
+ODT = "application/vnd.oasis.opendocument.text"
+ODS = "application/vnd.oasis.opendocument.spreadsheet"
+ODP = "application/vnd.oasis.opendocument.presentation"
+
+#: Extension -> MIME of every admin-file format (the media types first).
+ADMIN_FILE_MIME_BY_EXTENSION = {
+    **_MEDIA_MIME_BY_EXTENSION,
+    "docx": DOCX, "xlsx": XLSX, "pptx": PPTX,
+    "doc": DOC, "xls": XLS, "ppt": PPT,
+    "odt": ODT, "ods": ODS, "odp": ODP,
+}
+ADMIN_FILE_MIME_TYPES = tuple(dict.fromkeys(ADMIN_FILE_MIME_BY_EXTENSION.values()))
+#: The types a browser shows inline; every other admin file is served as an attachment.
+INLINE_MIME_TYPES = frozenset(_MEDIA_MIME_BY_EXTENSION.values())
+
+UNSUPPORTED_MESSAGE = (
+    "Envie um arquivo PDF, PNG ou JPEG, ou um documento do Word, Excel, PowerPoint ou OpenDocument."
+)
+MIME_MISMATCH_MESSAGE = "A extensão não corresponde ao conteúdo do arquivo."
+MALFORMED_MESSAGE = "O arquivo está vazio, protegido ou malformado."
+ACTIVE_CONTENT_MESSAGE = (
+    "O arquivo contém macros, objetos incorporados ou conteúdo executável, que não são aceitos. "
+    "Salve-o sem macros e envie novamente."
+)
+EXTERNAL_CONTENT_MESSAGE = (
+    "O arquivo aponta para um modelo ou objeto externo, o que não é aceito. Salve-o novamente e envie."
+)
+REJECTION_MESSAGES = {
+    "UNSUPPORTED_FILE_TYPE": UNSUPPORTED_MESSAGE,
+    "MIME_MISMATCH": MIME_MISMATCH_MESSAGE,
+    "MALFORMED_FILE": MALFORMED_MESSAGE,
+    "ACTIVE_CONTENT": ACTIVE_CONTENT_MESSAGE,
+    "EXTERNAL_CONTENT": EXTERNAL_CONTENT_MESSAGE,
+}
+
+
+class AdminFileRejected(ValueError):
+    """A refused admin file: a fixed ``code`` and its user-facing message."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+        self.user_message = REJECTION_MESSAGES[code]
+
+
+def mime_for_filename(filename: str) -> str | None:
+    name = str(filename or "")
+    extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    return ADMIN_FILE_MIME_BY_EXTENSION.get(extension)
+
+
+# --------------------------------------------------------------------------- OOXML
+
+_OOXML_KINDS = {
+    DOCX: ("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "word"),
+    XLSX: ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", "xl"),
+    PPTX: ("application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml", "ppt"),
+}
+
+
+def _validate_ooxml(content: bytes, mime: str) -> None:
+    main_type, folder = _OOXML_KINDS[mime]
+    printer_settings = re.compile(rf"^{folder}/printerSettings/printerSettings\d+\.bin$")
+    try:
+        validate_ooxml_package(content, main_type, printer_settings)
+    except DocxRejected as exc:
+        if exc.code == "ACTIVE_CONTENT":
+            raise AdminFileRejected("ACTIVE_CONTENT") from None
+        if exc.code == "EXTERNAL_RELATIONSHIP":
+            raise AdminFileRejected("EXTERNAL_CONTENT") from None
+        raise AdminFileRejected("MALFORMED_FILE") from None
+
+
+# --------------------------------------------------------------- Compound File (legacy)
+
+_CFB_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_FREE, _END_OF_CHAIN = 0xFFFFFFFF, 0xFFFFFFFE
+_MAX_DIRECTORY_ENTRIES = 10_000
+_LEGACY_MAIN_STREAMS = {
+    DOC: frozenset({"worddocument"}),
+    XLS: frozenset({"workbook", "book"}),
+    PPT: frozenset({"powerpoint document"}),
+}
+#: Storage / stream names that hold a VBA project or a packaged (arbitrary) file.
+_LEGACY_ACTIVE_NAMES = frozenset({"_vba_project_cur", "_vba_project", "vba", "macros", "\x01ole10native"})
+
+
+def _cfb_entry_names(content: bytes) -> list[tuple[str, int]]:
+    """(lower-case name, object type) of every allocated directory entry; bounded."""
+    if len(content) < 512 or not content.startswith(_CFB_SIGNATURE):
+        raise AdminFileRejected("MALFORMED_FILE")
+    byte_order, sector_shift = struct.unpack_from("<HH", content, 0x1C)
+    if byte_order != 0xFFFE or sector_shift not in (9, 12):
+        raise AdminFileRejected("MALFORMED_FILE")
+    sector_size = 1 << sector_shift
+    fat_sector_count, first_directory = struct.unpack_from("<II", content, 0x2C)
+    first_difat, difat_count = struct.unpack_from("<II", content, 0x44)
+    sector_total = (len(content) - sector_size) // sector_size + (1 if (len(content) - sector_size) % sector_size else 0)
+    if sector_total <= 0:
+        raise AdminFileRejected("MALFORMED_FILE")
+
+    def sector(number: int) -> bytes:
+        if number >= sector_total:
+            raise AdminFileRejected("MALFORMED_FILE")
+        start = (number + 1) * sector_size
+        return content[start:start + sector_size].ljust(sector_size, b"\x00")
+
+    fat_sectors = [n for n in struct.unpack_from("<109I", content, 0x4C) if n not in (_FREE, _END_OF_CHAIN)]
+    next_difat, seen = first_difat, set()
+    for _ in range(difat_count):
+        if next_difat in (_FREE, _END_OF_CHAIN) or next_difat in seen:
+            break
+        seen.add(next_difat)
+        values = struct.unpack(f"<{sector_size // 4}I", sector(next_difat))
+        fat_sectors.extend(n for n in values[:-1] if n not in (_FREE, _END_OF_CHAIN))
+        next_difat = values[-1]
+    if not fat_sectors or len(fat_sectors) > max(fat_sector_count, 1) or len(fat_sectors) > sector_total:
+        raise AdminFileRejected("MALFORMED_FILE")
+    fat: list[int] = []
+    for number in fat_sectors:
+        fat.extend(struct.unpack(f"<{sector_size // 4}I", sector(number)))
+
+    names: list[tuple[str, int]] = []
+    current, visited = first_directory, set()
+    while current != _END_OF_CHAIN:
+        if current in visited or current >= len(fat) or len(visited) * sector_size // 128 > _MAX_DIRECTORY_ENTRIES:
+            raise AdminFileRejected("MALFORMED_FILE")
+        visited.add(current)
+        data = sector(current)
+        for offset in range(0, sector_size, 128):
+            name_length, object_type = struct.unpack_from("<HB", data, offset + 0x40)
+            if object_type not in (1, 2, 5):
+                continue
+            if name_length < 2 or name_length > 64 or name_length % 2:
+                raise AdminFileRejected("MALFORMED_FILE")
+            try:
+                name = data[offset:offset + name_length - 2].decode("utf-16-le")
+            except UnicodeDecodeError:
+                raise AdminFileRejected("MALFORMED_FILE") from None
+            names.append((name.lower(), object_type))
+        current = fat[current]
+    if not names or names[0][1] != 5:
+        raise AdminFileRejected("MALFORMED_FILE")
+    return names
+
+
+def _validate_legacy_office(content: bytes, mime: str) -> None:
+    names = _cfb_entry_names(content)
+    if any(name in _LEGACY_ACTIVE_NAMES for name, _type in names):
+        raise AdminFileRejected("ACTIVE_CONTENT")
+    streams = {name for name, object_type in names if object_type == 2}
+    if not streams & _LEGACY_MAIN_STREAMS[mime]:
+        other = any(streams & main for kind, main in _LEGACY_MAIN_STREAMS.items() if kind != mime)
+        raise AdminFileRejected("MIME_MISMATCH" if other else "MALFORMED_FILE")
+
+
+# ------------------------------------------------------------------------ OpenDocument
+
+_ODF_FORBIDDEN_PART = re.compile(
+    r"^(?:Basic|Scripts)/"
+    r"|\.(?:exe|dll|com|bat|cmd|scr|msi|js|jse|vbs|vbe|wsf|ps1|jar|hta|lnk|cpl)$",
+    re.IGNORECASE,
+)
+_EXECUTABLE_SIGNATURES = (b"MZ", b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"#!")
+_MAX_ENTRY_RATIO = 200
+
+
+def _validate_odf(content: bytes, mime: str) -> None:
+    if not content.startswith(b"PK\x03\x04"):
+        raise AdminFileRejected("MALFORMED_FILE")
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError, OSError):
+        raise AdminFileRejected("MALFORMED_FILE") from None
+    with archive:
+        infos = archive.infolist()
+        if not infos or len(infos) > MAX_ENTRIES:
+            raise AdminFileRejected("MALFORMED_FILE")
+        names = [info.filename for info in infos]
+        if len(set(names)) != len(names) or any(
+            not name or name.startswith("/") or "\\" in name or "\x00" in name or ".." in name.split("/")
+            for name in names
+        ):
+            raise AdminFileRejected("MALFORMED_FILE")
+        if sum(info.file_size for info in infos) > MAX_UNCOMPRESSED_BYTES:
+            raise AdminFileRejected("MALFORMED_FILE")
+        first = infos[0]
+        if first.filename != "mimetype" or first.compress_type != zipfile.ZIP_STORED:
+            raise AdminFileRejected("MALFORMED_FILE")
+        for info in infos:
+            if info.flag_bits & 0x1:
+                raise AdminFileRejected("MALFORMED_FILE")
+            if info.file_size > 1024 * 1024 and info.file_size > _MAX_ENTRY_RATIO * max(info.compress_size, 1):
+                raise AdminFileRejected("MALFORMED_FILE")
+            if _ODF_FORBIDDEN_PART.search(info.filename):
+                raise AdminFileRejected("ACTIVE_CONTENT")
+        manifest = None
+        for info in infos:
+            if info.is_dir():
+                continue
+            try:
+                data = archive.read(info)
+            except (zipfile.BadZipFile, zlib.error, NotImplementedError, OSError, EOFError, RuntimeError):
+                raise AdminFileRejected("MALFORMED_FILE") from None
+            if data.startswith(_EXECUTABLE_SIGNATURES):
+                raise AdminFileRejected("ACTIVE_CONTENT")
+            if info.filename == "mimetype":
+                declared = data.decode("ascii", "replace").strip()
+            elif info.filename == "META-INF/manifest.xml":
+                manifest = data
+    if manifest is None or b"encryption-data" in manifest:
+        raise AdminFileRejected("MALFORMED_FILE")
+    if declared != mime:
+        odf_types = {ODT, ODS, ODP}
+        raise AdminFileRejected("MIME_MISMATCH" if declared in odf_types else "MALFORMED_FILE")
+
+
+# ----------------------------------------------------------------------------- entry
+
+def validate_admin_file(content: bytes, mime: str) -> None:
+    """Return when ``content`` is a valid document of ``mime``; raise ``AdminFileRejected``."""
+    if mime not in ADMIN_FILE_MIME_TYPES:
+        raise AdminFileRejected("UNSUPPORTED_FILE_TYPE")
+    if not content:
+        raise AdminFileRejected("MALFORMED_FILE")
+    if mime in INLINE_MIME_TYPES:
+        sniffed = detect_supported_mime(content)
+        if sniffed is None:
+            raise AdminFileRejected("MALFORMED_FILE")
+        if sniffed != mime:
+            raise AdminFileRejected("MIME_MISMATCH")
+        return
+    if mime in _OOXML_KINDS:
+        _validate_ooxml(content, mime)
+    elif mime in _LEGACY_MAIN_STREAMS:
+        _validate_legacy_office(content, mime)
+    else:
+        _validate_odf(content, mime)
+
+
+__all__ = [
+    "ADMIN_FILE_MIME_BY_EXTENSION",
+    "ADMIN_FILE_MIME_TYPES",
+    "AdminFileRejected",
+    "INLINE_MIME_TYPES",
+    "REJECTION_MESSAGES",
+    "UNSUPPORTED_MESSAGE",
+    "mime_for_filename",
+    "validate_admin_file",
+]

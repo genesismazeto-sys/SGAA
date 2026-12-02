@@ -300,12 +300,13 @@ def admin_visualizar_arquivo(arquivo_id):
         return redirect(url_for("admin_arquivos"))
     if arquivo_documents.is_canonical(arquivo):
         # Canonical custody: a 60-second signed private URL, or the verified Drive / OneDrive copy.
+        download = arquivo_documents.serves_as_attachment(conn, arquivo)
         try:
-            document = arquivo_documents.canonical_document(conn, arquivo, download=False)
+            document = arquivo_documents.canonical_document(conn, arquivo, download=download)
         except ArquivoError as exc:
             flash(exc.user_message, "error")
             return redirect(url_for("admin_arquivos"))
-        return document_copies.response(document, download=False)
+        return document_copies.response(document, download=download)
     try:
         content, mime_type, download_name = read_arquivo_content(
             conn,

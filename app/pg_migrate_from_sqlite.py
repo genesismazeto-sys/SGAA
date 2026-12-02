@@ -88,6 +88,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app import pg_schema
+from app.prod1_storage_ddl import BUSINESS_DOCUMENT_MIME_TYPES, COMPROVANTE_MIME_TYPES
 
 # ---------------------------------------------------------------------------
 # policy manifest
@@ -1093,8 +1094,13 @@ STORAGE_DOMAIN_CHECKS = {
     "storage_objects_metadata_invalid": (
         "SELECT count(*) FROM storage_objects WHERE storage_backend <> 'supabase' "
         "OR sha256 !~ '^[0-9a-f]{64}$' OR size_bytes <= 0 OR size_bytes > 16777216 "
-        "OR mime_type NOT IN ('application/pdf','image/png','image/jpeg') "
+        "OR mime_type NOT IN (" + ",".join(f"'{m}'" for m in BUSINESS_DOCUMENT_MIME_TYPES) + ") "
         "OR content_verified_at IS NULL OR btrim(storage_bucket) = '' OR btrim(storage_key) = ''"
+    ),
+    # v20: only admin ARQUIVOS hold editable documents; a comprovante's object is PDF / PNG / JPEG.
+    "storage_objects_comprovante_type_invalid": (
+        "SELECT count(*) FROM requisicao_arquivos r JOIN storage_objects o ON o.id = r.storage_object_id "
+        "WHERE o.mime_type NOT IN (" + ",".join(f"'{m}'" for m in COMPROVANTE_MIME_TYPES) + ")"
     ),
     "storage_objects_lifecycle_invalid": (
         "SELECT count(*) FROM storage_objects WHERE NOT ("

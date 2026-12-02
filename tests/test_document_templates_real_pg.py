@@ -98,8 +98,8 @@ def _as_frozen(url, version):
 
 def test_the_provisioned_head_is_v19_and_validates(database):
     status = pg_schema.validate_database(database)
-    assert status["schema_version"] == pg_schema.PG_SCHEMA_VERSION == 19
-    assert _meta(database) == (19, pg_schema.PG_CONTRACT_SHA256)
+    assert status["schema_version"] == pg_schema.PG_SCHEMA_VERSION == 20
+    assert _meta(database) == (20, pg_schema.PG_CONTRACT_SHA256)
 
 
 @pytest.mark.parametrize("version", [18, 17, 16])
@@ -107,13 +107,13 @@ def test_a_frozen_predecessor_is_upgraded_to_v19_once(database, version):
     _as_frozen(database, version)
     assert _meta(database)[0] == version
     result = pg_schema.upgrade_database(database)
-    assert (result["status"], result["from_version"], result["schema_version"]) == ("upgraded", version, 19)
-    assert _meta(database) == (19, pg_schema.PG_CONTRACT_SHA256)
+    assert (result["status"], result["from_version"], result["schema_version"]) == ("upgraded", version, 20)
+    assert _meta(database) == (20, pg_schema.PG_CONTRACT_SHA256)
     assert pg_schema.upgrade_database(database)["status"] == "already_current"
     raw = raw_connection(database)
     try:
         versions = [row[0] for row in raw.execute("SELECT version FROM schema_migrations ORDER BY version")]
-        assert versions == list(range(1, 20))
+        assert versions == list(range(1, 21))
         assert raw.execute("SELECT count(*) FROM atividade_versao_modelos").fetchone()[0] == 0
     finally:
         raw.close()

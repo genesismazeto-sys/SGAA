@@ -310,9 +310,9 @@ def test_the_upgrade_moves_the_frozen_v16_contract_to_v17_once(database, conn):
             apply_reclassification(conn, prepared)
 
     result = pg_schema.upgrade_database(database)
-    assert (result["status"], result["from_version"], result["schema_version"]) == ("upgraded", 16, 19)
-    assert _meta(database) == (19, pg_schema.PG_CONTRACT_SHA256)
-    assert pg_schema.validate_database(database)["schema_version"] == 19
+    assert (result["status"], result["from_version"], result["schema_version"]) == ("upgraded", 16, 20)
+    assert _meta(database) == (20, pg_schema.PG_CONTRACT_SHA256)
+    assert pg_schema.validate_database(database)["schema_version"] == 20
     assert pg_schema.upgrade_database(database)["status"] == "already_current"
     # The rows are untouched and the new rule is live.
     with write_transaction(conn):

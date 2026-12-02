@@ -68,8 +68,25 @@ from __future__ import annotations
 #: Hard cap for one business document: the request limit (``MAX_CONTENT_LENGTH``)
 #: and the comprovante / ARQUIVOS validators' 16 MiB.
 BUSINESS_DOCUMENT_MAX_BYTES = 16 * 1024 * 1024
-#: Exactly the types ``app.file_validation.detect_supported_mime`` accepts.
-BUSINESS_DOCUMENT_MIME_TYPES = ("application/pdf", "image/png", "image/jpeg")
+#: Request documents (comprovantes): exactly the types
+#: ``app.file_validation.detect_supported_mime`` accepts.  Also the frozen v14
+#: domain of the storage tables, whose v14 DDL below never changes.
+COMPROVANTE_MIME_TYPES = ("application/pdf", "image/png", "image/jpeg")
+STORAGE_V14_MIME_TYPES = COMPROVANTE_MIME_TYPES
+#: v20: every business document type -- the comprovante types plus the editable
+#: documents of admin ARQUIVOS (``app.admin_file_formats.ADMIN_FILE_MIME_TYPES``,
+#: same order; a test pins the equality).
+BUSINESS_DOCUMENT_MIME_TYPES = COMPROVANTE_MIME_TYPES + (
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation",
+)
 
 STORAGE_BACKENDS = ("supabase",)
 STORAGE_ORIGINS = ("direct_upload", "migrated_local_legacy", "migrated_google")
@@ -159,7 +176,7 @@ STORAGE_OBJECTS_V14_TABLE_SQL = f"""CREATE TABLE storage_objects (
  storage_key TEXT NOT NULL CHECK{_key('storage_key')},
  sha256 TEXT NOT NULL CHECK{_hex('sha256', 64)},
  size_bytes INTEGER NOT NULL CHECK(size_bytes>0 AND size_bytes<={BUSINESS_DOCUMENT_MAX_BYTES}),
- mime_type TEXT NOT NULL CHECK(mime_type IN ({_in(BUSINESS_DOCUMENT_MIME_TYPES)})),
+ mime_type TEXT NOT NULL CHECK(mime_type IN ({_in(STORAGE_V14_MIME_TYPES)})),
  uploader_user_id INTEGER,
  origin TEXT NOT NULL CHECK(origin IN ({_in(STORAGE_ORIGINS)})),
  content_verified_at TEXT NOT NULL CHECK{_ts('content_verified_at')},
@@ -205,7 +222,7 @@ STORAGE_UPLOAD_INTENTS_V14_TABLE_SQL = f"""CREATE TABLE storage_upload_intents (
  admin_arquivo_id INTEGER,
  original_filename TEXT CHECK(original_filename IS NULL
     OR length(original_filename) BETWEEN 1 AND {ORIGINAL_FILENAME_MAX_LENGTH}),
- declared_mime_type TEXT NOT NULL CHECK(declared_mime_type IN ({_in(BUSINESS_DOCUMENT_MIME_TYPES)})),
+ declared_mime_type TEXT NOT NULL CHECK(declared_mime_type IN ({_in(STORAGE_V14_MIME_TYPES)})),
  declared_size_bytes INTEGER NOT NULL CHECK(declared_size_bytes>0
     AND declared_size_bytes<={BUSINESS_DOCUMENT_MAX_BYTES}),
  declared_sha256 TEXT NOT NULL CHECK{_hex('declared_sha256', 64)},
@@ -351,6 +368,8 @@ STORAGE_V14_SCHEMA_OBJECTS_SQL = ";\n".join(STORAGE_V14_STATEMENTS) + ";"
 __all__ = [
     "BUSINESS_DOCUMENT_MAX_BYTES",
     "BUSINESS_DOCUMENT_MIME_TYPES",
+    "COMPROVANTE_MIME_TYPES",
+    "STORAGE_V14_MIME_TYPES",
     "BUSINESS_STORAGE_OBJECT_COLUMN_SQL",
     "CLOUD_ACCOUNTS_PROVIDER_KEY_COLUMN_SQL",
     "DRIVE_ID_MAX_LENGTH",

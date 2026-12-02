@@ -54,7 +54,7 @@ def test_v18_migrates_to_the_fresh_head_and_keeps_every_row_and_counter():
     before = _rows(conn)
     sequences = conn.execute("SELECT name, seq FROM sqlite_sequence ORDER BY name").fetchall()
     result = prod1_schema.bootstrap_prod1_schema(conn)
-    assert (result["schema_version"], result["document_templates"], result["backfill"]) == (19, "enabled", "none")
+    assert (result["schema_version"], result["document_templates"], result["backfill"]) == (20, "enabled", "none")
     assert _rows(conn) == before
     assert conn.execute("SELECT name, seq FROM sqlite_sequence ORDER BY name").fetchall() == sequences
     assert prod1_schema._physical_schema_digest(conn) == prod1_schema._physical_schema_digest(_head())
@@ -93,8 +93,8 @@ def test_a_failed_migration_rolls_everything_back(monkeypatch):
 
 
 def test_both_authorities_declare_the_same_v19_tables_and_columns():
-    assert prod1_schema.SCHEMA_VERSION == pg_schema.PG_SCHEMA_VERSION == 19
-    assert prod1_schema.LATEST_MIGRATION_MARKER == "document_templates"
+    assert prod1_schema.SCHEMA_VERSION == pg_schema.PG_SCHEMA_VERSION == 20
+    assert prod1_schema.LATEST_MIGRATION_MARKER == "admin_file_formats"
     conn = _head()
     for table in DOCUMENT_TEMPLATES_V19_TABLES:
         assert table in prod1_schema.EXPECTED_TABLES and table in pg_schema.PG_APPLICATION_TABLES

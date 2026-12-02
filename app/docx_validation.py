@@ -117,6 +117,16 @@ def _relationship_parts(names) -> list[str]:
 
 def validate_docx(content: bytes) -> None:
     """Return when ``content`` is a plain DOCX document; raise ``DocxRejected`` otherwise."""
+    validate_ooxml_package(content, DOCUMENT_MAIN_CONTENT_TYPE, _ALLOWED_BINARY_PART)
+
+
+def validate_ooxml_package(content: bytes, main_content_type: str, allowed_binary_part) -> None:
+    """The package rules above for any OOXML kind whose main part has ``main_content_type``.
+
+    ``allowed_binary_part`` is the compiled pattern of the ``.bin`` parts that kind
+    legitimately carries (printer settings).  Refusals use the DOCX codes and messages;
+    a caller with another audience maps the code to its own message.
+    """
     if not content.startswith(ZIP_LOCAL_HEADER):
         raise DocxRejected("NOT_ZIP", NOT_DOCX_MESSAGE)
     try:
@@ -138,7 +148,7 @@ def validate_docx(content: bytes) -> None:
             if info.file_size > 1024 * 1024 and info.file_size > MAX_ENTRY_RATIO * max(info.compress_size, 1):
                 raise DocxRejected("ZIP_BOMB", NOT_DOCX_MESSAGE)
             if _FORBIDDEN_PART.search(info.filename) or (
-                info.filename.lower().endswith(".bin") and not _ALLOWED_BINARY_PART.match(info.filename)
+                info.filename.lower().endswith(".bin") and not allowed_binary_part.match(info.filename)
             ):
                 raise DocxRejected("ACTIVE_CONTENT", MACRO_MESSAGE)
 
@@ -188,7 +198,7 @@ def validate_docx(content: bytes) -> None:
     if len(main_parts) != 1:
         raise DocxRejected("NOT_OOXML", NOT_DOCX_MESSAGE)
     main_part = posixpath.normpath(main_parts[0])
-    if main_part not in names or overrides.get(main_part) != DOCUMENT_MAIN_CONTENT_TYPE:
+    if main_part not in names or overrides.get(main_part) != main_content_type:
         raise DocxRejected("NOT_WORD_DOCUMENT", NOT_DOCX_MESSAGE)
 
 
@@ -198,4 +208,5 @@ __all__ = [
     "MAX_ENTRIES",
     "MAX_UNCOMPRESSED_BYTES",
     "validate_docx",
+    "validate_ooxml_package",
 ]

@@ -1196,12 +1196,13 @@ def aluno_visualizar_arquivo(arquivo_id: int):
         return redirect(_aluno_url("aluno_arquivos"))
     if arquivo_documents.is_canonical(arquivo):
         # Canonical custody -> 60-second signed private URL or verified drive copy (inline).
+        download = arquivo_documents.serves_as_attachment(conn, arquivo)
         try:
-            document = arquivo_documents.canonical_document(conn, arquivo, download=False)
+            document = arquivo_documents.canonical_document(conn, arquivo, download=download)
         except ArquivoError as exc:
             flash(exc.user_message, "error")
             return redirect(_aluno_url("aluno_arquivos"))
-        return document_copies.response(document, download=False)
+        return document_copies.response(document, download=download)
     try:
         content, mime_type, download_name = read_arquivo_content(
             conn,

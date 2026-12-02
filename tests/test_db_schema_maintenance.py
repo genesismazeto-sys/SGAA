@@ -46,8 +46,8 @@ def test_schema_status_is_prod1_v9():
     conn = _prod1()
     status = db_maintenance.get_schema_status(conn)
     assert status["schema_epoch"] == status["target_schema_epoch"] == "prod-1"
-    assert status["schema_version"] == status["target_schema_version"] == 19
-    assert status["latest_migration"]["name"] == "document_templates"
+    assert status["schema_version"] == status["target_schema_version"] == 20
+    assert status["latest_migration"]["name"] == "admin_file_formats"
 
 
 def test_access_defaults_are_idempotent_and_do_not_overwrite_customization():

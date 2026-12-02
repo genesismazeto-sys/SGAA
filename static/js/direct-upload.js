@@ -36,6 +36,21 @@
   var INTENT_FIELD = 'comprovantes_intent_ids';
   var SUBMISSION_FIELD = 'comprovantes_submission_id';
   var MIME_BY_EXTENSION = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+  // ADMIN-FILES-01: admin ARQUIVOS also take editable documents (app.admin_file_formats).
+  var ADMIN_MIME_BY_EXTENSION = {
+    pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint',
+    odt: 'application/vnd.oasis.opendocument.text',
+    ods: 'application/vnd.oasis.opendocument.spreadsheet',
+    odp: 'application/vnd.oasis.opendocument.presentation'
+  };
+  var UNSUPPORTED_MESSAGE = {
+    comprovante: 'Envie somente arquivos PDF, PNG ou JPEG.',
+    admin_arquivo: 'Envie um arquivo PDF, PNG ou JPEG, ou um documento do Word, Excel, PowerPoint ou OpenDocument.'
+  };
   var MAX_FILE_BYTES = 16 * 1024 * 1024;
 
   function newSlot() {
@@ -56,9 +71,11 @@
     }).then(hex);
   }
 
-  function declaredMime(name) {
+  function declaredMime(name, purpose) {
+    var map = purpose === 'admin_arquivo' ? ADMIN_MIME_BY_EXTENSION : MIME_BY_EXTENSION;
     var dot = name.lastIndexOf('.');
-    return dot < 0 ? '' : (MIME_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] || '');
+    var extension = dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(map, extension) ? map[extension] : '';
   }
 
   function postJson(url, body) {
@@ -181,8 +198,8 @@
 
   DirectUploadForm.prototype.start = function (entry) {
     var self = this;
-    var mime = declaredMime(entry.file.name);
-    if (!mime) return this.fail(entry, 'Envie somente arquivos PDF, PNG ou JPEG.');
+    var mime = declaredMime(entry.file.name, this.purpose);
+    if (!mime) return this.fail(entry, UNSUPPORTED_MESSAGE[this.purpose] || UNSUPPORTED_MESSAGE.comprovante);
     if (entry.file.size <= 0) return this.fail(entry, 'O arquivo está vazio.');
     if (entry.file.size > MAX_FILE_BYTES) return this.fail(entry, 'O arquivo excede o limite de 16 MiB.');
     entry.state = 'hashing';

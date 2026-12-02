@@ -11,7 +11,9 @@ def drop_pg_v19_objects(raw):
     """PostgreSQL: remove the v19 additions from a provisioned head, inside the caller's
     transaction, leaving the frozen v18 objects (meta row and digest are the caller's)."""
     from app import pg_schema
+    from tests.prod1_v20_support import drop_pg_v20_objects
 
+    drop_pg_v20_objects(raw)
     for table in reversed(DOCUMENT_TEMPLATES_V19_TABLES):
         raw.execute(f"DROP TABLE {table}")
     for function in ("fn_atividade_versao_modelos_history", "fn_modelo_documento_arquivos_immutable"):
@@ -22,6 +24,9 @@ def drop_pg_v19_objects(raw):
 
 
 def revert_prod1_v19_to_v18(conn):
+    if conn.execute("PRAGMA user_version").fetchone()[0] == 20:
+        from tests.prod1_v20_support import revert_prod1_v20_to_v19
+        revert_prod1_v20_to_v19(conn)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 19
     for table in DOCUMENT_TEMPLATES_V19_TABLES:
         assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0, table

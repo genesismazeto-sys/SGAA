@@ -1,0 +1,271 @@
+# coding: utf-8
+"""ADMIN-FILES-01: editable document formats for Admin -> Arquivos.
+
+Admin files are downloadable institutional resources (forms, annexes,
+spreadsheets, presentations); comprovantes keep PDF / PNG / JPEG.  The detector
+decides from the bytes, never from the name, and refuses macros, packaged
+objects, executables, external content and mismatched extensions.  The whole
+pipeline is exercised: issue -> direct upload -> verification -> create ->
+listing (Tipo) -> admin Visualizar and student download, byte-identical under
+the original name.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+import main
+from app import admin_file_formats as formats
+from app.admin_file_formats import AdminFileRejected, mime_for_filename, validate_admin_file
+from app.comprovante_file_validation import MIME_BY_EXTENSION as COMPROVANTE_MIME_BY_EXTENSION
+from app.prod1_storage_ddl import BUSINESS_DOCUMENT_MIME_TYPES, COMPROVANTE_MIME_TYPES
+from app.storage import upload_intents as intents
+from tests.office_test_support import (
+    LEGACY_DOC,
+    LEGACY_PPT,
+    LEGACY_XLS,
+    MACRO_MAIN,
+    STORAGE,
+    STREAM,
+    VALID_SAMPLES,
+    make_cfb,
+    make_odf,
+    make_ooxml,
+)
+from tests.storage_s3a_support import PDF, PNG, browser_upload, declaration
+from tests.test_storage_s3b_arquivos import (  # noqa: F401 -- ``env`` is a fixture
+    SLOTS,
+    _as_admin,
+    _as_student,
+    _capability,
+    _create,
+    _issue,
+    _submission,
+    _upload,
+    env,
+)
+from tests.storage_s3b_support import STUDENT_DOWNLOAD_URL, STUDENT_VIEW_URL, VIEW_URL
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCX = formats.DOCX
+
+
+def _refusal(content: bytes, filename: str) -> str:
+    with pytest.raises(AdminFileRejected) as refused:
+        validate_admin_file(content, mime_for_filename(filename))
+    return refused.value.code
+
+
+# --------------------------------------------------------------------- the detector
+
+
+@pytest.mark.parametrize("extension", sorted(VALID_SAMPLES))
+def test_every_editable_format_is_accepted_by_its_bytes(extension):
+    validate_admin_file(VALID_SAMPLES[extension](), mime_for_filename(f"anexo.{extension}"))
+
+
+@pytest.mark.parametrize(("content", "filename"), [(PDF, "regulamento.pdf"), (PNG, "fluxo.png")])
+def test_pdf_and_images_keep_their_rules(content, filename):
+    validate_admin_file(content, mime_for_filename(filename))
+
+
+def test_a_real_excel_97_workbook_is_accepted():
+    xlwt = pytest.importorskip("xlwt")
+    import io
+
+    book = xlwt.Workbook()
+    book.add_sheet("Horas").write(0, 0, "Monitoria")
+    buffer = io.BytesIO()
+    book.save(buffer)
+    validate_admin_file(buffer.getvalue(), formats.XLS)
+
+
+@pytest.mark.parametrize("kind", ["docx", "xlsx", "pptx"])
+def test_macro_enabled_ooxml_is_refused(kind):
+    assert _refusal(make_ooxml(kind, main_type=MACRO_MAIN[kind]), f"x.{kind}") == "ACTIVE_CONTENT"
+    assert _refusal(make_ooxml(kind, vba_project=True), f"x.{kind}") == "ACTIVE_CONTENT"
+    assert _refusal(make_ooxml(kind, ole_object=True), f"x.{kind}") == "ACTIVE_CONTENT"
+    assert _refusal(make_ooxml(kind, external_link=True), f"x.{kind}") == "EXTERNAL_CONTENT"
+
+
+@pytest.mark.parametrize(
+    ("entries", "filename"),
+    [
+        (LEGACY_DOC + [("Macros", STORAGE), ("VBA", STORAGE)], "x.doc"),
+        (LEGACY_XLS + [("_VBA_PROJECT_CUR", STORAGE)], "x.xls"),
+        (LEGACY_DOC + [("ObjectPool", STORAGE), ("\x01Ole10Native", STREAM)], "x.doc"),
+        (LEGACY_PPT + [("\x01Ole10Native", STREAM)], "x.ppt"),
+    ],
+)
+def test_legacy_office_with_vba_or_a_packaged_file_is_refused(entries, filename):
+    assert _refusal(make_cfb(entries), filename) == "ACTIVE_CONTENT"
+
+
+def test_legacy_office_must_be_the_kind_its_extension_claims():
+    assert _refusal(make_cfb(LEGACY_DOC), "x.xls") == "MIME_MISMATCH"
+    assert _refusal(make_cfb([("Contents", STREAM)]), "x.doc") == "MALFORMED_FILE"
+    assert _refusal(make_cfb(LEGACY_DOC)[:600], "x.doc") == "MALFORMED_FILE"
+
+
+def test_a_cyclic_directory_chain_is_refused_not_followed():
+    content = bytearray(make_cfb(LEGACY_DOC))
+    content[512 + 4:512 + 8] = (1).to_bytes(4, "little")  # sector 1 points to itself
+    assert _refusal(bytes(content), "x.doc") == "MALFORMED_FILE"
+
+
+def test_opendocument_rules():
+    assert _refusal(make_odf(formats.ODT, macro=True), "x.odt") == "ACTIVE_CONTENT"
+    assert _refusal(make_odf(formats.ODT, executable=True), "x.odt") == "ACTIVE_CONTENT"
+    assert _refusal(make_odf(formats.ODT, encrypted=True), "x.odt") == "MALFORMED_FILE"
+    assert _refusal(make_odf(formats.ODT, mimetype_first=False), "x.odt") == "MALFORMED_FILE"
+    assert _refusal(make_odf(formats.ODS), "x.odt") == "MIME_MISMATCH"
+
+
+@pytest.mark.parametrize(
+    ("content", "filename", "code"),
+    [
+        (PDF, "formulario.docx", "MALFORMED_FILE"),
+        (make_ooxml("docx"), "planilha.xlsx", "MALFORMED_FILE"),
+        (b"MZ\x90\x00\x03" + b"\x00" * 64, "anexo.docx", "MALFORMED_FILE"),
+        (make_ooxml("docx"), "anexo.pdf", "MALFORMED_FILE"),
+        (b"", "anexo.docx", "MALFORMED_FILE"),
+    ],
+)
+def test_the_name_never_decides(content, filename, code):
+    assert _refusal(content, filename) == code
+
+
+@pytest.mark.parametrize("filename", ["programa.exe", "script.js", "pagina.html", "modelo.docm",
+                                      "atalho.gdoc", "sem-extensao"])
+def test_other_types_are_unsupported(filename):
+    assert mime_for_filename(filename) is None
+
+
+# ---------------------------------------------------------- one list, every layer
+
+
+def test_one_list_from_the_validator_to_the_schema_and_the_browser():
+    assert formats.ADMIN_FILE_MIME_TYPES == BUSINESS_DOCUMENT_MIME_TYPES
+    assert set(COMPROVANTE_MIME_TYPES) == set(COMPROVANTE_MIME_BY_EXTENSION.values())
+    script = (ROOT / "static" / "js" / "direct-upload.js").read_text(encoding="utf-8")
+    block = re.search(r"ADMIN_MIME_BY_EXTENSION = \{(.*?)\};", script, re.S).group(1)
+    assert dict(re.findall(r"(\w+): '([^']+)'", block)) == formats.ADMIN_FILE_MIME_BY_EXTENSION
+    comprovantes = re.search(r"var MIME_BY_EXTENSION = \{(.*?)\};", script, re.S).group(1)
+    assert dict(re.findall(r"(\w+): '([^']+)'", comprovantes)) == COMPROVANTE_MIME_BY_EXTENSION
+    template = (ROOT / "templates" / "admin_arquivos.html").read_text(encoding="utf-8")
+    accept = re.search(r'id="admin-arquivo-input" type="file" accept="([^"]+)"', template).group(1)
+    assert accept.split(",") == [f".{ext}" for ext in formats.ADMIN_FILE_MIME_BY_EXTENSION]
+    for name in ("aluno_nova_requisicao.html", "aluno_requisicao_detalhe.html", "admin_requisicoes.html"):
+        assert 'accept=".pdf,.png,.jpg,.jpeg"' in (ROOT / "templates" / name).read_text(encoding="utf-8"), name
+
+
+def test_a_comprovante_intent_never_declares_an_editable_document():
+    with pytest.raises(ValueError, match="comprovante"):
+        intents.issue_intent(
+            None, actor_user_id=1, purpose="comprovante", operation_id="op:1", bucket="b",
+            declared_mime_type=DOCX, declared_size_bytes=10, declared_sha256="a" * 64,
+            now="2026-12-02 10:00:00",
+        )
+
+
+# ------------------------------------------------------------------- the pipeline
+
+
+def _publish(env, content: bytes, filename: str, titulo: str) -> int:
+    _as_admin(env)
+    submission = _submission(env)
+    intent_id = _upload(env, submission, SLOTS[0], content, filename, mime_for_filename(filename))
+    response = _create(env, submission, [intent_id], titulo=titulo)
+    assert response.status_code == 302, getattr(response, "status_code", response)
+    with main.app.app_context():
+        row = main.get_db_connection().execute(
+            "SELECT id, original_filename, mime_type, size_bytes FROM admin_arquivos WHERE titulo=?", (titulo,)
+        ).fetchone()
+    assert row is not None
+    return dict(row)
+
+
+def _served_bytes(env, response) -> tuple[bytes, str]:
+    """Follow a signed redirect into the fake store, or take the proxied body."""
+    if response.status_code == 302:
+        download = env["store"].downloads[-1]
+        content = env["store"].read(download["bucket"], download["key"], max_bytes=16 * 1024 * 1024)
+        return content, str(download["download_name"])
+    disposition = response.headers.get("Content-Disposition", "")
+    return response.data, disposition
+
+
+def test_a_docx_is_published_listed_as_docx_and_downloaded_intact_by_a_student(env):
+    content = make_ooxml("docx")
+    row = _publish(env, content, "Anexo 3 - Leitura de livro.docx", "Anexo 3 — Leitura de livro/filme")
+    assert row["mime_type"] == DOCX and row["size_bytes"] == len(content)
+    assert row["original_filename"] == "Anexo 3 - Leitura de livro.docx"
+
+    page = env["client"].get("/admin/arquivos")
+    assert page.status_code == 200
+    assert re.search(r">\s*DOCX\s*<", page.get_data(as_text=True)), "Tipo de arquivo must read DOCX"
+
+    view = env["client"].get(VIEW_URL.format(id=row["id"]))
+    assert view.status_code == 302 and env["store"].downloads[-1]["download_name"] == "Anexo_3_-_Leitura_de_livro.docx"
+
+    _as_student(env)
+    listing = env["client"].get("/aluno/arquivos")
+    assert "Anexo 3 — Leitura de livro/filme" in listing.get_data(as_text=True)
+    assert re.search(r">\s*DOCX\s*<", listing.get_data(as_text=True))
+    served, name = _served_bytes(env, env["client"].get(STUDENT_DOWNLOAD_URL.format(id=row["id"])))
+    assert served == content and name.endswith(".docx")
+    viewed, view_name = _served_bytes(env, env["client"].get(STUDENT_VIEW_URL.format(id=row["id"])))
+    assert viewed == content and view_name.endswith(".docx"), "Visualizar of a DOCX downloads it under its name"
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp"])
+def test_every_other_editable_format_completes_the_pipeline(env, extension):
+    content = VALID_SAMPLES[extension]()
+    row = _publish(env, content, f"modelo.{extension}", f"Modelo {extension}")
+    assert row["mime_type"] == mime_for_filename(f"x.{extension}")
+    _as_student(env)
+    served, name = _served_bytes(env, env["client"].get(STUDENT_DOWNLOAD_URL.format(id=row["id"])))
+    assert served == content and name.endswith(f".{extension}")
+
+
+def test_a_pdf_still_opens_inline_from_visualizar(env):
+    row = _publish(env, PDF, "regulamento.pdf", "Regulamento")
+    env["client"].get(VIEW_URL.format(id=row["id"]))
+    assert env["store"].downloads[-1]["download_name"] is None
+
+
+def test_a_macro_document_is_refused_after_upload_and_never_published(env):
+    _as_admin(env)
+    submission = _submission(env)
+    content = make_ooxml("docx", vba_project=True)
+    cap = _capability(_issue(env, submission, SLOTS[0], content, "anexo.docx", DOCX))
+    browser_upload(env["store"], cap, content, DOCX)
+    finalized = env["client"].post(f"/storage/upload-intents/{cap['intent_id']}/finalize")
+    body = finalized.get_json()
+    assert finalized.status_code == 422 and body["error"] == "ACTIVE_CONTENT", body
+    assert "macros" in body["message"]
+
+
+def test_an_executable_is_refused_at_issue(env):
+    _as_admin(env)
+    submission = _submission(env)
+    response = _issue(env, submission, SLOTS[0], b"MZ\x90\x00", "programa.exe", "application/x-msdownload")
+    assert response.status_code in (400, 415, 422) and response.get_json()["error"] == "UNSUPPORTED_FILE_TYPE"
+
+
+def test_a_docx_is_still_refused_as_a_comprovante(env):
+    _as_student(env)
+    page = env["client"].get("/aluno/nova_requisicao")
+    from tests.storage_s3a_support import SUBMISSION_FIELD, hidden_value
+
+    submission = hidden_value(page.data, SUBMISSION_FIELD)
+    assert submission
+    content = make_ooxml("docx")
+    response = env["client"].post("/storage/upload-intents", json={
+        "purpose": "comprovante", "submission_id": submission, "upload_slot_id": SLOTS[0],
+        **declaration(content, "comprovante.docx", DOCX)})
+    assert response.status_code in (400, 415, 422), response.status_code
+    assert response.get_json()["error"] == "UNSUPPORTED_FILE_TYPE"

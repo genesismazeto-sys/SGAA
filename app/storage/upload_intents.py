@@ -44,6 +44,7 @@ from app.db import skip_locked
 from app.prod1_storage_ddl import (
     BUSINESS_DOCUMENT_MAX_BYTES,
     BUSINESS_DOCUMENT_MIME_TYPES,
+    COMPROVANTE_MIME_TYPES,
     INTENT_NONTERMINAL_STATES,
     INTENT_PURPOSES,
     OPERATION_ID_MAX_LENGTH,
@@ -166,6 +167,8 @@ def issue_intent(
         raise ValueError("invalid operation id")
     if declared_mime_type not in BUSINESS_DOCUMENT_MIME_TYPES:
         raise ValueError("unsupported business document type")
+    if purpose != "admin_arquivo" and declared_mime_type not in COMPROVANTE_MIME_TYPES:
+        raise ValueError("a comprovante is a PDF, PNG or JPEG")
     if (
         isinstance(declared_size_bytes, bool)
         or not isinstance(declared_size_bytes, int)

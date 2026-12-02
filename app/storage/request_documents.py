@@ -45,6 +45,8 @@ from types import SimpleNamespace
 
 from flask import current_app
 
+from app.admin_file_formats import REJECTION_MESSAGES as ADMIN_FILE_REJECTION_MESSAGES
+from app.admin_file_formats import AdminFileRejected, validate_admin_file
 from app.comprovante_file_validation import MIME_BY_EXTENSION, detect_supported_mime
 from app.comprovante_hierarchy import stored_filename
 from app.comprovantes import ComprovanteError, _authorize_comprovante_upload
@@ -381,11 +383,18 @@ def _verify_stored_object(store, intent) -> str | None:
         return "MALFORMED_FILE"
     if len(content) != intent.declared_size_bytes or hashlib.sha256(content).hexdigest() != intent.declared_sha256:
         return "STORAGE_INTEGRITY_MISMATCH"
-    sniffed = detect_supported_mime(content)
-    if sniffed is None:
-        return "MALFORMED_FILE"
-    if sniffed != intent.declared_mime_type:
-        return "MIME_MISMATCH"
+    if intent.purpose == "admin_arquivo":
+        # Admin files: the editable-document rules (app.admin_file_formats).
+        try:
+            validate_admin_file(content, intent.declared_mime_type)
+        except AdminFileRejected as exc:
+            return exc.code
+    else:
+        sniffed = detect_supported_mime(content)
+        if sniffed is None:
+            return "MALFORMED_FILE"
+        if sniffed != intent.declared_mime_type:
+            return "MIME_MISMATCH"
     if stat.mime_type != intent.declared_mime_type:
         return "CONTENT_TYPE_MISMATCH"
     return None
@@ -397,6 +406,9 @@ _REJECTION_MESSAGES = {
     "STORAGE_INTEGRITY_MISMATCH": "O arquivo recebido não corresponde ao arquivo selecionado.",
     "MIME_MISMATCH": "O conteúdo do arquivo não corresponde ao tipo declarado.",
     "CONTENT_TYPE_MISMATCH": "O tipo do arquivo armazenado não corresponde ao declarado.",
+    "ACTIVE_CONTENT": ADMIN_FILE_REJECTION_MESSAGES["ACTIVE_CONTENT"],
+    "EXTERNAL_CONTENT": ADMIN_FILE_REJECTION_MESSAGES["EXTERNAL_CONTENT"],
+    "UNSUPPORTED_FILE_TYPE": ADMIN_FILE_REJECTION_MESSAGES["UNSUPPORTED_FILE_TYPE"],
 }
 
 
