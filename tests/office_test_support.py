@@ -78,16 +78,29 @@ def make_ooxml(kind: str, *, main_type: str | None = None, vba_project: bool = F
         if printer_settings:
             package.writestr(f"{folder}/printerSettings/printerSettings1.bin", b"\x00\x01printer")
         if macro_sheet:
-            package.writestr(f"{folder}/macrosheets/sheet1.xml", "<xm:macrosheet/>")
+            package.writestr(f"{folder}/macrosheets/sheet1.xml", '<xm:macrosheet xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"/>')
         if dde_link:
             package.writestr(f"{folder}/externalLinks/externalLink1.xml",
                              '<externalLink><ddeLink ddeService="cmd" ddeTopic="/c calc"/></externalLink>')
         if program_action:
             package.writestr(f"{folder}/slides/slide1.xml",
-                             '<p:sld><a:hlinkClick r:id="rId2" action="ppaction://program"/></p:sld>')
+                             '<p:sld xmlns:p="urn:p" xmlns:a="urn:a" xmlns:r="urn:r"><a:hlinkClick r:id="rId2" action="ppaction://program"/></p:sld>')
         for name, inner in (embedded or {}).items():
             # The workbook behind a chart, as Word and PowerPoint store it.
             package.writestr(f"{folder}/embeddings/{name}", inner)
+    return buffer.getvalue()
+
+
+def replace_parts(content: bytes, parts: dict) -> bytes:
+    """The same package with ``parts`` (name -> bytes) replacing or added to its entries, order kept."""
+    source = zipfile.ZipFile(io.BytesIO(content))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
+        for info in source.infolist():
+            data = parts.pop(info.filename, None)
+            package.writestr(info, source.read(info) if data is None else data)
+        for name, data in parts.items():
+            package.writestr(name, data)
     return buffer.getvalue()
 
 
@@ -143,11 +156,11 @@ def make_odf(mime: str, *, declared: str | None = None, macro: bool = False, enc
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
         if not mimetype_first:
-            package.writestr("content.xml", "<office:document-content/>")
+            package.writestr("content.xml", '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>')
         package.writestr("mimetype", declared or mime, compress_type=zipfile.ZIP_STORED)
         package.writestr("META-INF/manifest.xml", manifest)
         if mimetype_first:
-            package.writestr("content.xml", "<office:document-content>Orientações do estágio</office:document-content>")
+            package.writestr("content.xml", '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0">Orientações do estágio</office:document-content>')
         if macro:
             package.writestr("Basic/Standard/Module1.xml", "<script:module/>")
         if executable:

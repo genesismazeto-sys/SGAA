@@ -33,11 +33,14 @@ valid ``storage_upload_intents.rejection_code``.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import io
 import re
 import struct
 import zipfile
 import zlib
+from xml.etree import ElementTree
 
 from app.docx_validation import (
     DocxRejected,
@@ -118,17 +121,61 @@ _OOXML_KINDS = {
 _EMBEDDED_PACKAGE = re.compile(r"(?:^|/)embeddings/[^/]+\.(docx|xlsx|pptx)$", re.IGNORECASE)
 #: Excel 4.0 macro sheets live outside VBA; DDE links and program actions start other software.
 _MACRO_SHEET_PART = re.compile(r"(?:^|/)(?:macrosheets|intlmacrosheets)/", re.IGNORECASE)
-_EXTERNAL_LINK_PART = re.compile(r"(?:^|/)externalLinks/[^/]+\.xml$", re.IGNORECASE)
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _scan_xml(data: bytes, visit) -> None:
+    """Stream-parse one XML part and call ``visit(local_tag, attributes, ancestors, element, event)``
+    for every start and end. The values are the parsed ones -- whatever the encoding (UTF-8 or
+    UTF-16) or character references -- so a check never matches raw bytes. A part that does not
+    parse is MALFORMED_FILE. Each element is cleared once seen: memory stays bounded."""
+    ancestors: list[str] = []
+    try:
+        for event, element in ElementTree.iterparse(io.BytesIO(data), events=("start", "end")):
+            local = _local(element.tag) if isinstance(element.tag, str) else ""
+            if event == "start":
+                visit(local, element.attrib, ancestors, element, event)
+                ancestors.append(local)
+            else:
+                ancestors.pop()
+                visit(local, element.attrib, ancestors, element, event)
+                element.clear()
+    except ElementTree.ParseError:
+        raise AdminFileRejected("MALFORMED_FILE") from None
+
+
+def _ooxml_part_rules(name: str, data: bytes) -> None:
+    """Excel 4.0 macro sheets, DDE links and program actions, on the parsed values of every part."""
+    is_content_types = name == "[Content_Types].xml"
+
+    def visit(local, attributes, _ancestors, _element, event):
+        if event != "start":
+            return
+        if local == "ddeLink":
+            raise AdminFileRejected("ACTIVE_CONTENT")
+        for key, value in attributes.items():
+            lowered = str(value).strip().lower()
+            if lowered.startswith("ppaction://program"):
+                raise AdminFileRejected("ACTIVE_CONTENT")
+            if is_content_types and _local(key) == "ContentType" and "macrosheet" in lowered:
+                raise AdminFileRejected("ACTIVE_CONTENT")
+
+    _scan_xml(data, visit)
 
 
 def _inspector(depth: int):
     """The admin-file rules ``validate_ooxml_package`` applies to every part it reads."""
     def inspect(name: str, data: bytes) -> None:
-        lowered = data.lower() if name.lower().endswith((".xml", ".rels")) else b""
-        if _MACRO_SHEET_PART.search(name) or (name == "[Content_Types].xml" and b"macrosheet" in lowered):
+        if _MACRO_SHEET_PART.search(name):
             raise DocxRejected("ACTIVE_CONTENT", "")
-        if b"ppaction://program" in lowered or (_EXTERNAL_LINK_PART.search(name) and b"ddelink" in lowered):
-            raise DocxRejected("ACTIVE_CONTENT", "")
+        if name.lower().endswith((".xml", ".rels")):
+            try:
+                _ooxml_part_rules(name, data)
+            except AdminFileRejected as exc:
+                raise DocxRejected("ACTIVE_CONTENT" if exc.code == "ACTIVE_CONTENT" else "XML_MALFORMED", "") from None
         match = _EMBEDDED_PACKAGE.search(name)
         if match and depth == 0:
             try:
@@ -253,6 +300,47 @@ _EXECUTABLE_SIGNATURES = (b"MZ", b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba
 _MAX_ENTRY_RATIO = 200
 
 
+#: DDE links start other software; script and macro URLs call macros (embedded or installed).
+_ODF_ACTIVE_ELEMENTS = frozenset({"dde-connection-decl", "dde-connection-decls", "dde-link", "dde-links",
+                                  "dde-source", "dde-connection"})
+_ODF_SCRIPT_PREFIXES = ("vnd.sun.star.script:", "vnd.sun.star.basic:", "macro:", "macro://")
+
+
+def _refuse_active_ole(data: bytes) -> None:
+    """An embedded OLE object: never a VBA project, a packaged file or an embedded package."""
+    try:
+        embedded = _cfb_entry_names(data)
+    except AdminFileRejected:
+        raise AdminFileRejected("ACTIVE_CONTENT") from None
+    if any(name in _LEGACY_ACTIVE_NAMES for name, _type in embedded):
+        raise AdminFileRejected("ACTIVE_CONTENT")
+
+
+def _odf_part_rules(data: bytes) -> None:
+    """On the parsed values of one ODF XML part: no DDE, no script or macro URL, no encrypted entry,
+    and an OLE object stored inline (``draw:object-ole`` / ``office:binary-data``) passes the same
+    Compound File check as a packaged one."""
+    def visit(local, attributes, ancestors, element, event):
+        if event == "start":
+            if local in _ODF_ACTIVE_ELEMENTS:
+                raise AdminFileRejected("ACTIVE_CONTENT")
+            if local == "encryption-data":
+                raise AdminFileRejected("MALFORMED_FILE")
+            for value in attributes.values():
+                if str(value).strip().lower().startswith(_ODF_SCRIPT_PREFIXES):
+                    raise AdminFileRejected("ACTIVE_CONTENT")
+        elif local == "binary-data" and ancestors and ancestors[-1] == "object-ole":
+            try:
+                inline = base64.b64decode("".join((element.text or "").split()), validate=True)
+            except (binascii.Error, ValueError):
+                raise AdminFileRejected("ACTIVE_CONTENT") from None
+            if not inline.startswith(_CFB_SIGNATURE):
+                raise AdminFileRejected("ACTIVE_CONTENT")
+            _refuse_active_ole(inline)
+
+    _scan_xml(data, visit)
+
+
 def _validate_odf(content: bytes, mime: str) -> None:
     if not content.startswith(b"PK\x03\x04"):
         raise AdminFileRejected("MALFORMED_FILE")
@@ -294,18 +382,14 @@ def _validate_odf(content: bytes, mime: str) -> None:
                 # An executable, or a nested package (an embedded Office file) inside the document.
                 raise AdminFileRejected("ACTIVE_CONTENT")
             if data.startswith(_CFB_SIGNATURE):
-                # An embedded OLE object: never a VBA project, a packaged file or an embedded package.
-                try:
-                    embedded = _cfb_entry_names(data)
-                except AdminFileRejected:
-                    raise AdminFileRejected("ACTIVE_CONTENT") from None
-                if any(name in _LEGACY_ACTIVE_NAMES for name, _type in embedded):
-                    raise AdminFileRejected("ACTIVE_CONTENT")
+                _refuse_active_ole(data)
+            if info.filename.lower().endswith(".xml"):
+                _odf_part_rules(data)
             if info.filename == "mimetype":
                 declared = data.decode("ascii", "replace").strip()
             elif info.filename == "META-INF/manifest.xml":
                 manifest = data
-    if manifest is None or b"encryption-data" in manifest:
+    if manifest is None:
         raise AdminFileRejected("MALFORMED_FILE")
     if declared != mime:
         odf_types = {ODT, ODS, ODP}

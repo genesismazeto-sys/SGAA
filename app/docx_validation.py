@@ -170,10 +170,10 @@ def validate_ooxml_package(content: bytes, main_content_type: str, allowed_binar
                 raise DocxRejected("ZIP_DAMAGED", DAMAGED_MESSAGE) from None
             if data.startswith(_EXECUTABLE_SIGNATURES):
                 raise DocxRejected("ACTIVE_CONTENT", MACRO_MESSAGE)
-            if inspect_part is not None:
-                inspect_part(info.filename, data)
             if info.filename.lower().endswith((".xml", ".rels")) and _declares_dtd(data):
                 raise DocxRejected("XML_DTD", NOT_DOCX_MESSAGE)
+            if inspect_part is not None:
+                inspect_part(info.filename, data)
             if info.filename == "[Content_Types].xml" or info.filename.endswith(".rels"):
                 if len(data) > MAX_XML_PART_BYTES:
                     raise DocxRejected("XML_TOO_LARGE", NOT_DOCX_MESSAGE)

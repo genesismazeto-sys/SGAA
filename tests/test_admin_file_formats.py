@@ -34,6 +34,7 @@ from tests.office_test_support import (
     make_cfb,
     make_odf,
     make_ooxml,
+    replace_parts,
 )
 from tests.storage_s3a_support import PDF, PNG, browser_upload, declaration
 from tests.test_storage_s3b_arquivos import (  # noqa: F401 -- ``env`` is a fixture
@@ -150,6 +151,60 @@ def test_an_opendocument_never_smuggles_a_package_or_a_macro():
         assert _refusal(make_odf(formats.ODT, objects=objects), "x.odt") == "ACTIVE_CONTENT", objects
     assert _refusal(make_odf(formats.ODT, nested_macro=True), "x.odt") == "ACTIVE_CONTENT"
     assert _refusal(make_cfb(LEGACY_DOC + [("ObjectPool", STORAGE), ("Package", STREAM)]), "x.doc") == "ACTIVE_CONTENT"
+
+
+_TYPES = ('<?xml version="1.0" encoding="{enc}"?>'
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+          '<Default Extension="xml" ContentType="application/xml"/>'
+          '<Override PartName="/xl/workbook.xml" '
+          'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+          '<Override PartName="/xl/worksheets/sheet9.xml" ContentType="{macro}"/></Types>')
+_DDE = '<?xml version="1.0" encoding="{enc}"?><externalLink><ddeLink ddeService="cmd" ddeTopic="calc"/></externalLink>'
+
+
+@pytest.mark.parametrize("encoding", ["UTF-8", "UTF-16"])
+def test_macro_sheets_and_dde_links_are_found_by_their_parsed_value(encoding):
+    """The review's bypasses: a character reference or UTF-16 hides the raw bytes, never the value."""
+    for macro in ("application/vnd.ms-excel.macrosheet+xml", "application/vnd.ms-excel.&#109;acrosheet+xml"):
+        types = _TYPES.format(enc=encoding, macro=macro).encode(encoding.lower().replace("-", ""))
+        content = replace_parts(make_ooxml("xlsx"), {"[Content_Types].xml": types,
+                                                    "xl/worksheets/sheet9.xml": b"<x/>"})
+        assert _refusal(content, "x.xlsx") == "ACTIVE_CONTENT", (encoding, macro)
+    dde = _DDE.format(enc=encoding).encode(encoding.lower().replace("-", ""))
+    content = replace_parts(make_ooxml("xlsx"), {"xl/externalLinks/externalLink1.xml": dde})
+    assert _refusal(content, "x.xlsx") == "ACTIVE_CONTENT"
+
+
+def test_a_program_action_is_found_through_a_character_reference():
+    slide = b'<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:hlinkClick action="ppaction://&#112;rogram"/></p:sld>'
+    content = replace_parts(make_ooxml("pptx"), {"ppt/slides/slide1.xml": slide})
+    assert _refusal(content, "x.pptx") == "ACTIVE_CONTENT"
+
+
+def test_an_opendocument_inline_ole_dde_or_macro_url_is_refused():
+    import base64
+
+    def odt_with(content_xml: str) -> bytes:
+        return replace_parts(make_odf(formats.ODT), {"content.xml": content_xml.encode("utf-8")})
+
+    ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+          'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
+          'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+          'xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" '
+          'xmlns:xlink="http://www.w3.org/1999/xlink"')
+    packaged = base64.b64encode(make_cfb([("\x01Ole10Native", STREAM)])).decode()
+    clean = base64.b64encode(make_cfb([("Equation Native", STREAM)])).decode()
+    inline = ('<office:document-content {ns}><draw:object-ole><office:binary-data>{data}'
+              '</office:binary-data></draw:object-ole></office:document-content>')
+    assert _refusal(odt_with(inline.format(ns=ns, data=packaged)), "x.odt") == "ACTIVE_CONTENT"
+    validate_admin_file(odt_with(inline.format(ns=ns, data=clean)), formats.ODT)
+    dde = f'<office:document-content {ns}><text:dde-connection-decl/></office:document-content>'
+    assert _refusal(odt_with(dde), "x.odt") == "ACTIVE_CONTENT"
+    url = (f'<office:document-content {ns}><script:event-listener '
+           'xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=application"/>'
+           '</office:document-content>')
+    assert _refusal(odt_with(url), "x.odt") == "ACTIVE_CONTENT"
 
 
 def test_a_crafted_allocation_table_is_refused_before_it_is_built():
