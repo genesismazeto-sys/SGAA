@@ -120,12 +120,17 @@ def validate_docx(content: bytes) -> None:
     validate_ooxml_package(content, DOCUMENT_MAIN_CONTENT_TYPE, _ALLOWED_BINARY_PART)
 
 
-def validate_ooxml_package(content: bytes, main_content_type: str, allowed_binary_part) -> None:
+def validate_ooxml_package(content: bytes, main_content_type: str, allowed_binary_part, *,
+                           allowed_embedded=None, inspect_part=None) -> None:
     """The package rules above for any OOXML kind whose main part has ``main_content_type``.
 
     ``allowed_binary_part`` is the compiled pattern of the ``.bin`` parts that kind
     legitimately carries (printer settings).  Refusals use the DOCX codes and messages;
-    a caller with another audience maps the code to its own message.
+    a caller with another audience maps the code to its own message.  Two optional
+    hooks (unused by ``validate_docx``): ``allowed_embedded`` is the compiled pattern of
+    embedded parts the caller admits despite the embedded-object rule (it must then
+    check them), and ``inspect_part(name, data)`` sees every part read and may raise
+    ``DocxRejected``.
     """
     if not content.startswith(ZIP_LOCAL_HEADER):
         raise DocxRejected("NOT_ZIP", NOT_DOCX_MESSAGE)
@@ -147,6 +152,8 @@ def validate_ooxml_package(content: bytes, main_content_type: str, allowed_binar
                 raise DocxRejected("ZIP_ENCRYPTED", NOT_DOCX_MESSAGE)
             if info.file_size > 1024 * 1024 and info.file_size > MAX_ENTRY_RATIO * max(info.compress_size, 1):
                 raise DocxRejected("ZIP_BOMB", NOT_DOCX_MESSAGE)
+            if allowed_embedded is not None and allowed_embedded.search(info.filename):
+                continue
             if _FORBIDDEN_PART.search(info.filename) or (
                 info.filename.lower().endswith(".bin") and not allowed_binary_part.match(info.filename)
             ):
@@ -163,6 +170,8 @@ def validate_ooxml_package(content: bytes, main_content_type: str, allowed_binar
                 raise DocxRejected("ZIP_DAMAGED", DAMAGED_MESSAGE) from None
             if data.startswith(_EXECUTABLE_SIGNATURES):
                 raise DocxRejected("ACTIVE_CONTENT", MACRO_MESSAGE)
+            if inspect_part is not None:
+                inspect_part(info.filename, data)
             if info.filename.lower().endswith((".xml", ".rels")) and _declares_dtd(data):
                 raise DocxRejected("XML_DTD", NOT_DOCX_MESSAGE)
             if info.filename == "[Content_Types].xml" or info.filename.endswith(".rels"):

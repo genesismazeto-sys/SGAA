@@ -56,9 +56,14 @@ def _v19_with_rows():
     sql, params = insert_sql("storage_upload_intents", dict(INTENT, id="c" * 32, purpose="admin_arquivo",
                                                             declared_mime_type="application/pdf"))
     conn.execute(sql, params)
-    conn.execute("DELETE FROM storage_objects WHERE id NOT IN (SELECT storage_object_id FROM requisicao_arquivos"
-                 " UNION SELECT storage_object_id FROM admin_arquivos)")
+    # The highest object is gone: the AUTOINCREMENT counter now exceeds max(id), so a rebuild that
+    # lost the counter (and reused the id) fails the counter assertion.
+    sql, params = insert_sql("storage_objects", object_row_for("9" * 32))
+    highest = conn.execute(sql + " RETURNING id", params).fetchone()[0]
+    conn.execute("DELETE FROM storage_objects WHERE id=?", (highest,))
     conn.commit()
+    assert conn.execute("SELECT seq FROM sqlite_sequence WHERE name='storage_objects'").fetchone()[0] > \
+        conn.execute("SELECT max(id) FROM storage_objects").fetchone()[0]
     return conn
 
 

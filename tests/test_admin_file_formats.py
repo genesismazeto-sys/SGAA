@@ -124,10 +124,56 @@ def test_opendocument_rules():
     assert _refusal(make_odf(formats.ODS), "x.odt") == "MIME_MISMATCH"
 
 
+def test_excel_4_macro_sheets_dde_links_and_program_actions_are_refused():
+    assert _refusal(make_ooxml("xlsx", macro_sheet=True), "x.xlsx") == "ACTIVE_CONTENT"
+    assert _refusal(make_ooxml("xlsx", dde_link=True), "x.xlsx") == "ACTIVE_CONTENT"
+    assert _refusal(make_ooxml("pptx", program_action=True), "x.pptx") == "ACTIVE_CONTENT"
+
+
+@pytest.mark.parametrize("kind", ["docx", "pptx"])
+def test_a_chart_workbook_is_admitted_when_it_passes_the_same_rules(kind):
+    """Word and PowerPoint keep a chart's data as embeddings/Microsoft_Excel_Worksheet.xlsx."""
+    chart = make_ooxml("xlsx")
+    validate_admin_file(make_ooxml(kind, embedded={"Microsoft_Excel_Worksheet.xlsx": chart}),
+                        mime_for_filename(f"x.{kind}"))
+    for hostile in (make_ooxml("xlsx", vba_project=True), make_ooxml("xlsx", macro_sheet=True),
+                    make_ooxml("xlsx", embedded={"inner.docx": make_ooxml("docx")}), b"MZ not a workbook"):
+        content = make_ooxml(kind, embedded={"Microsoft_Excel_Worksheet.xlsx": hostile})
+        assert _refusal(content, f"x.{kind}") in ("ACTIVE_CONTENT", "MALFORMED_FILE")
+    assert _refusal(make_ooxml(kind, embedded={"Pacote.xlsm": chart}), f"x.{kind}") == "ACTIVE_CONTENT"
+
+
+def test_an_opendocument_never_smuggles_a_package_or_a_macro():
+    packaged = make_cfb([("\x01Ole10Native", STREAM), ("\x01CompObj", STREAM)])
+    macro_doc = make_cfb(LEGACY_DOC + [("Macros", STORAGE)])
+    for objects in ({"Object 1": packaged}, {"Object 2": macro_doc}, {"Object 3": make_ooxml("docx")}):
+        assert _refusal(make_odf(formats.ODT, objects=objects), "x.odt") == "ACTIVE_CONTENT", objects
+    assert _refusal(make_odf(formats.ODT, nested_macro=True), "x.odt") == "ACTIVE_CONTENT"
+    assert _refusal(make_cfb(LEGACY_DOC + [("ObjectPool", STORAGE), ("Package", STREAM)]), "x.doc") == "ACTIVE_CONTENT"
+
+
+def test_a_crafted_allocation_table_is_refused_before_it_is_built():
+    import struct
+    import time
+
+    content = bytearray(make_cfb(LEGACY_DOC)) + bytes(16 * 1024 * 1024 - 2048)
+    # 363 allocation-table sectors (109 in the header, 254 through two DIFAT sectors) for a file that
+    # needs at most 257: the bound refuses it; an unbounded reader would build a 46k-entry table, and
+    # with every sector listed, millions.
+    struct.pack_into("<I", content, 0x2C, 363)
+    struct.pack_into("<109I", content, 0x4C, *range(109))
+    struct.pack_into("<II", content, 0x44, 1000, 2)
+    struct.pack_into("<128I", content, 1001 * 512, *range(109, 236), 1001)
+    struct.pack_into("<128I", content, 1002 * 512, *range(236, 363), 0xFFFFFFFE)
+    started = time.perf_counter()
+    assert _refusal(bytes(content), "x.doc") == "MALFORMED_FILE"
+    assert time.perf_counter() - started < 1.0
+
+
 @pytest.mark.parametrize(
     ("content", "filename", "code"),
     [
-        (PDF, "formulario.docx", "MALFORMED_FILE"),
+        (PDF, "formulario.docx", "MIME_MISMATCH"),
         (make_ooxml("docx"), "planilha.xlsx", "MALFORMED_FILE"),
         (b"MZ\x90\x00\x03" + b"\x00" * 64, "anexo.docx", "MALFORMED_FILE"),
         (make_ooxml("docx"), "anexo.pdf", "MALFORMED_FILE"),

@@ -11,16 +11,21 @@ extension claims:
 * Word, Excel and PowerPoint (OOXML) through the package rules of
   ``app.docx_validation`` with each kind's main content type: no macro-enabled
   or template package, no VBA, ActiveX, embedded OLE object or executable, no
-  external relationship but hyperlinks, no DTD, CRC-checked, bounded expansion;
+  Excel 4.0 macro sheet, DDE link or program action, no external relationship
+  but hyperlinks, no DTD, CRC-checked, bounded expansion.  An embedded Office
+  package (the workbook behind a chart) is admitted only when it passes the same
+  rules itself, one level deep;
 * legacy Word / Excel / PowerPoint (``.doc`` / ``.xls`` / ``.ppt``) through a
   bounded Compound File reader: the kind's main stream must exist; VBA project
-  storages and packaged OLE objects (``\\x01Ole10Native``, which carry arbitrary
-  files) are refused.  Macros a legacy PowerPoint keeps inside its main stream,
-  and Excel 4 macro sheets, are not detected: the file is only ever served as an
-  attachment, and Office opens downloaded files in Protected View;
+  storages, packaged OLE objects (``\\x01Ole10Native``, which carry arbitrary
+  files) and embedded Office packages (``Package``) are refused.  Macros a
+  legacy PowerPoint or a Word 6/95 file keeps inside its main stream, and Excel
+  4 macro sheets of a legacy workbook, are not detected: the file is only ever
+  served as an attachment, and Office opens downloaded files in Protected View;
 * OpenDocument text / spreadsheet / presentation: the ODF ``mimetype`` entry
-  stored first, no Basic or script folders, no encrypted package, plus the same
-  ZIP safety rules.
+  stored first, no Basic or script folder at any depth, no encrypted package,
+  no nested package, no embedded OLE object holding VBA or a packaged file,
+  plus the same ZIP safety rules.
 
 Every refusal is an ``AdminFileRejected`` with a fixed code that is also a
 valid ``storage_upload_intents.rejection_code``.
@@ -108,11 +113,39 @@ _OOXML_KINDS = {
 }
 
 
-def _validate_ooxml(content: bytes, mime: str) -> None:
+#: Embedded Office packages (a chart's workbook, an embedded document): admitted only when they
+#: pass these same rules themselves, one level deep.
+_EMBEDDED_PACKAGE = re.compile(r"(?:^|/)embeddings/[^/]+\.(docx|xlsx|pptx)$", re.IGNORECASE)
+#: Excel 4.0 macro sheets live outside VBA; DDE links and program actions start other software.
+_MACRO_SHEET_PART = re.compile(r"(?:^|/)(?:macrosheets|intlmacrosheets)/", re.IGNORECASE)
+_EXTERNAL_LINK_PART = re.compile(r"(?:^|/)externalLinks/[^/]+\.xml$", re.IGNORECASE)
+
+
+def _inspector(depth: int):
+    """The admin-file rules ``validate_ooxml_package`` applies to every part it reads."""
+    def inspect(name: str, data: bytes) -> None:
+        lowered = data.lower() if name.lower().endswith((".xml", ".rels")) else b""
+        if _MACRO_SHEET_PART.search(name) or (name == "[Content_Types].xml" and b"macrosheet" in lowered):
+            raise DocxRejected("ACTIVE_CONTENT", "")
+        if b"ppaction://program" in lowered or (_EXTERNAL_LINK_PART.search(name) and b"ddelink" in lowered):
+            raise DocxRejected("ACTIVE_CONTENT", "")
+        match = _EMBEDDED_PACKAGE.search(name)
+        if match and depth == 0:
+            try:
+                _validate_ooxml(data, ADMIN_FILE_MIME_BY_EXTENSION[match.group(1).lower()], depth=1)
+            except AdminFileRejected as exc:
+                code = "EXTERNAL_RELATIONSHIP" if exc.code == "EXTERNAL_CONTENT" else "ACTIVE_CONTENT"
+                raise DocxRejected(code, "") from None
+    return inspect
+
+
+def _validate_ooxml(content: bytes, mime: str, depth: int = 0) -> None:
     main_type, folder = _OOXML_KINDS[mime]
     printer_settings = re.compile(rf"^{folder}/printerSettings/printerSettings\d+\.bin$")
     try:
-        validate_ooxml_package(content, main_type, printer_settings)
+        validate_ooxml_package(content, main_type, printer_settings,
+                               allowed_embedded=_EMBEDDED_PACKAGE if depth == 0 else None,
+                               inspect_part=_inspector(depth))
     except DocxRejected as exc:
         if exc.code == "ACTIVE_CONTENT":
             raise AdminFileRejected("ACTIVE_CONTENT") from None
@@ -131,8 +164,10 @@ _LEGACY_MAIN_STREAMS = {
     XLS: frozenset({"workbook", "book"}),
     PPT: frozenset({"powerpoint document"}),
 }
-#: Storage / stream names that hold a VBA project or a packaged (arbitrary) file.
-_LEGACY_ACTIVE_NAMES = frozenset({"_vba_project_cur", "_vba_project", "vba", "macros", "\x01ole10native"})
+#: Storage / stream names that hold a VBA project, a packaged (arbitrary) file, or an embedded
+#: Office file (``Package``: it could be a macro-enabled one).
+_LEGACY_ACTIVE_NAMES = frozenset({"_vba_project_cur", "_vba_project", "vba", "macros", "\x01ole10native",
+                                  "package"})
 
 
 def _cfb_entry_names(content: bytes) -> list[tuple[str, int]]:
@@ -164,7 +199,10 @@ def _cfb_entry_names(content: bytes) -> list[tuple[str, int]]:
         values = struct.unpack(f"<{sector_size // 4}I", sector(next_difat))
         fat_sectors.extend(n for n in values[:-1] if n not in (_FREE, _END_OF_CHAIN))
         next_difat = values[-1]
-    if not fat_sectors or len(fat_sectors) > max(fat_sector_count, 1) or len(fat_sectors) > sector_total:
+    # Never more allocation-table sectors than it takes to map the file: a crafted header listing
+    # every sector as one would build a table of millions of entries.
+    needed = -(-sector_total // (sector_size // 4)) + 1
+    if not fat_sectors or len(fat_sectors) > max(fat_sector_count, 1) or len(fat_sectors) > needed:
         raise AdminFileRejected("MALFORMED_FILE")
     fat: list[int] = []
     for number in fat_sectors:
@@ -207,7 +245,7 @@ def _validate_legacy_office(content: bytes, mime: str) -> None:
 # ------------------------------------------------------------------------ OpenDocument
 
 _ODF_FORBIDDEN_PART = re.compile(
-    r"^(?:Basic|Scripts)/"
+    r"(?:^|/)(?:Basic|Scripts)/"
     r"|\.(?:exe|dll|com|bat|cmd|scr|msi|js|jse|vbs|vbe|wsf|ps1|jar|hta|lnk|cpl)$",
     re.IGNORECASE,
 )
@@ -252,8 +290,17 @@ def _validate_odf(content: bytes, mime: str) -> None:
                 data = archive.read(info)
             except (zipfile.BadZipFile, zlib.error, NotImplementedError, OSError, EOFError, RuntimeError):
                 raise AdminFileRejected("MALFORMED_FILE") from None
-            if data.startswith(_EXECUTABLE_SIGNATURES):
+            if data.startswith(_EXECUTABLE_SIGNATURES) or data.startswith(b"PK\x03\x04"):
+                # An executable, or a nested package (an embedded Office file) inside the document.
                 raise AdminFileRejected("ACTIVE_CONTENT")
+            if data.startswith(_CFB_SIGNATURE):
+                # An embedded OLE object: never a VBA project, a packaged file or an embedded package.
+                try:
+                    embedded = _cfb_entry_names(data)
+                except AdminFileRejected:
+                    raise AdminFileRejected("ACTIVE_CONTENT") from None
+                if any(name in _LEGACY_ACTIVE_NAMES for name, _type in embedded):
+                    raise AdminFileRejected("ACTIVE_CONTENT")
             if info.filename == "mimetype":
                 declared = data.decode("ascii", "replace").strip()
             elif info.filename == "META-INF/manifest.xml":
@@ -280,12 +327,18 @@ def validate_admin_file(content: bytes, mime: str) -> None:
         if sniffed != mime:
             raise AdminFileRejected("MIME_MISMATCH")
         return
-    if mime in _OOXML_KINDS:
-        _validate_ooxml(content, mime)
-    elif mime in _LEGACY_MAIN_STREAMS:
-        _validate_legacy_office(content, mime)
-    else:
-        _validate_odf(content, mime)
+    try:
+        if mime in _OOXML_KINDS:
+            _validate_ooxml(content, mime)
+        elif mime in _LEGACY_MAIN_STREAMS:
+            _validate_legacy_office(content, mime)
+        else:
+            _validate_odf(content, mime)
+    except AdminFileRejected as exc:
+        # A PDF or an image named as a document is a mismatch, not a damaged file.
+        if exc.code == "MALFORMED_FILE" and detect_supported_mime(content) is not None:
+            raise AdminFileRejected("MIME_MISMATCH") from None
+        raise
 
 
 __all__ = [

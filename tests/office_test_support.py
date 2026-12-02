@@ -41,7 +41,9 @@ MACRO_MAIN = {
 
 
 def make_ooxml(kind: str, *, main_type: str | None = None, vba_project: bool = False,
-               ole_object: bool = False, external_link: bool = False, printer_settings: bool = False) -> bytes:
+               ole_object: bool = False, external_link: bool = False, printer_settings: bool = False,
+               macro_sheet: bool = False, dde_link: bool = False, program_action: bool = False,
+               embedded: dict | None = None) -> bytes:
     part, default_type, body = OOXML_PARTS[kind]
     folder = part.split("/", 1)[0]
     buffer = io.BytesIO()
@@ -75,6 +77,17 @@ def make_ooxml(kind: str, *, main_type: str | None = None, vba_project: bool = F
             package.writestr(f"{folder}/embeddings/oleObject1.bin", b"\xd0\xcf\x11\xe0fake-ole")
         if printer_settings:
             package.writestr(f"{folder}/printerSettings/printerSettings1.bin", b"\x00\x01printer")
+        if macro_sheet:
+            package.writestr(f"{folder}/macrosheets/sheet1.xml", "<xm:macrosheet/>")
+        if dde_link:
+            package.writestr(f"{folder}/externalLinks/externalLink1.xml",
+                             '<externalLink><ddeLink ddeService="cmd" ddeTopic="/c calc"/></externalLink>')
+        if program_action:
+            package.writestr(f"{folder}/slides/slide1.xml",
+                             '<p:sld><a:hlinkClick r:id="rId2" action="ppaction://program"/></p:sld>')
+        for name, inner in (embedded or {}).items():
+            # The workbook behind a chart, as Word and PowerPoint store it.
+            package.writestr(f"{folder}/embeddings/{name}", inner)
     return buffer.getvalue()
 
 
@@ -117,7 +130,8 @@ LEGACY_PPT = [("PowerPoint Document", STREAM), ("Current User", STREAM)]
 # ------------------------------------------------------------------ OpenDocument
 
 def make_odf(mime: str, *, declared: str | None = None, macro: bool = False, encrypted: bool = False,
-             mimetype_first: bool = True, executable: bool = False) -> bytes:
+             mimetype_first: bool = True, executable: bool = False, nested_macro: bool = False,
+             objects: dict | None = None) -> bytes:
     manifest = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">'
@@ -138,6 +152,11 @@ def make_odf(mime: str, *, declared: str | None = None, macro: bool = False, enc
             package.writestr("Basic/Standard/Module1.xml", "<script:module/>")
         if executable:
             package.writestr("Pictures/imagem.png", b"MZ\x90\x00 not an image")
+        if nested_macro:
+            package.writestr("Object 1/Basic/Standard/Module1.xml", "<script:module/>")
+        for name, inner in (objects or {}).items():
+            # An embedded object entry (an OLE container or a nested package).
+            package.writestr(name, inner)
     return buffer.getvalue()
 
 
