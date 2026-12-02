@@ -1,0 +1,121 @@
+# SPEC ADMIN-FILES-01 — Editable document formats for Admin → Arquivos (schema v20)
+
+Status: FROZEN 2026-12-02
+Charter: owner request "ADMIN FILES FORMAT REGRESSION" (2026-12-02). Admin → Arquivos → Novo Arquivo
+must accept editable institutional documents (Word, Excel, PowerPoint, legacy Office, OpenDocument,
+Google Docs exports) besides PDF and images; comprovantes keep PDF / PNG / JPEG. Owner decisions
+2026-12-02: build schema v20 and prepare the production migration run soon (PRODUCTION HOLD until
+qualification); a broad document allowlist ("no point restricting"), within the charter's limits of
+no unrestricted upload and no executable content. Starting HEAD `3bff204`.
+Risk tier: R2 (schema change; upload validation widened behind the unchanged ARQUIVOS RBAC).
+
+## 1. Outcome
+
+- Novo Arquivo / Editar Arquivo accept PDF, PNG, JPEG, DOCX, XLSX, PPTX, DOC, XLS, PPT, ODT, ODS
+  and ODP, up to the existing 16 MiB. The file is decided by its bytes and must match its extension.
+- The Tipo column shows the original extension (DOCX, XLSX, …), as it already does for PDF.
+- A student with access downloads a visible file byte-identical under its original name and
+  extension; Visualizar of a type a browser cannot show inline downloads it under that name.
+- Comprovantes (student and admin request uploads) are unchanged: PDF / PNG / JPEG only, enforced
+  by the client, the server, the upload intent and the database.
+
+## 2. Current facts (at `3bff204`)
+
+- Since the clean baseline (`dea3de5`, 2026-05-29) admin files accepted only PDF / PNG / JPEG
+  (`ALLOWED_ATTACHMENTS`, then `app.file_validation`); the storage migration (S3-B) carried that
+  list unchanged. The owner's report calls it a regression; the repository shows it never accepted
+  other formats.
+- The list is enforced in: `templates/admin_arquivos.html` (accept), `static/js/direct-upload.js`
+  (one map for both purposes), `app/storage/arquivo_documents.py` (intent issue),
+  `app/storage/request_documents.py::_verify_stored_object` (shared verification), and the schema:
+  `storage_objects.mime_type` and `storage_upload_intents.declared_mime_type` CHECKs
+  (`BUSINESS_DOCUMENT_MIME_TYPES`) and the `admin_arquivos` custody triggers, on SQLite
+  (`app.prod1_storage_ddl`, `app.prod1_document_custody_ddl`) and PostgreSQL (`app.pg_schema`).
+- `app/docx_validation.py` validates the v19 activity DOCX templates (OOXML, no macros, no active or
+  external content).
+
+## 3. Target design
+
+- **Format owner** `app/admin_file_formats.py`: the admin-file extension → MIME map, the content
+  detector `detect_admin_file_mime(content, extension)` and its refusal codes. PDF / PNG / JPEG
+  through `app.file_validation`; OOXML through a generalized `app.docx_validation` package check
+  (same rules, per-kind main content type; `validate_docx` unchanged); legacy Office through a
+  bounded Compound File reader (required main stream; VBA storages and packaged OLE objects
+  refused); OpenDocument through the ZIP rules plus the ODF `mimetype` entry (Basic / Scripts macro
+  folders and encrypted packages refused).
+- **Purpose-aware pipeline**: the intent issue and the stored-object verification choose the
+  comprovante or admin-file rules by intent purpose; the JS client chooses its map by
+  `data-direct-upload-purpose`; the admin input's `accept` lists the admin formats.
+- **Download**: an admin file whose type is not PDF / PNG / JPEG is always served as a named
+  attachment (signed URL with download name, or `Content-Disposition: attachment`).
+- **Schema v20**: `BUSINESS_DOCUMENT_MIME_TYPES` becomes the admin-file set;
+  `storage_upload_intents` gains `CHECK(purpose='admin_arquivo' OR declared_mime_type IN
+  (PDF, PNG, JPEG))`; the canonical (`supabase`) branch of the `admin_arquivos` custody rule accepts
+  the admin-file set (legacy `google` / `local_legacy` branches and every `requisicao_arquivos` rule
+  unchanged). SQLite rebuilds the two storage tables (scratch copy, rows and AUTOINCREMENT counter
+  proven unchanged, foreign keys off as in v15) and replaces the two ARQUIVOS triggers; PostgreSQL
+  `upgrade` replaces two CHECKs, adds one and replaces `fn_admin_arquivos_custody`, from the exact
+  v19 contract, in one transaction.
+
+## 4. Decisions
+
+- D1 — No rename or conversion of a `.gdoc` / `.gsheet` link file (it holds no document); Google
+  Docs files are uploaded as their DOCX / XLSX / PPTX / PDF / ODF export.
+- D2 — Macro-capable variants (`.docm`, `.xlsm`, `.pptm`, templates) and executables stay refused;
+  legacy PowerPoint macros live inside the main stream and are not detected (residual risk; served
+  only as attachment, Office opens downloaded files in Protected View).
+- D3 — `BUSINESS_DOCUMENT_MIME_TYPES` widens; the comprovante restriction stays at the request
+  tables' triggers (unchanged) and at the new intent CHECK.
+- D4 — The production migration is a separate, owner-authorized GF1 run (pre-migration generation,
+  restore drill, upgrade, daily governed task moved to the v20 worktree).
+
+Open decisions: none.
+
+## 5. Phase invariants
+
+- No visual change; no route, RBAC, CSRF or visibility change; every existing file, row and counter
+  is preserved by the migration; UI-B50 untouched.
+
+## 6. Scope
+
+- Allowed: the modules named in §2–§3, `app/prod1_schema.py`, `app/pg_schema.py`,
+  `app/db_maintenance.py`, `app/pg_migrate_from_sqlite.py`, new `app/prod1_admin_file_formats_ddl.py`,
+  `app/prod1_admin_file_formats_v20.py`, `app/views/admin/arquivos.py`, `app/views/aluno.py`
+  (Visualizar disposition only), the version pins of the test suite, new tests, `PROJECT_STATE.md`,
+  `docs/specs/README.md`, this SPEC.
+- Out of scope: comprovante rules, the activity DOCX templates' behaviour, the Supabase bucket
+  configuration (verified, not changed, unless it refuses the types: then a gated DEV/PROD action).
+
+## 7. Data & schema
+
+prod-1 v19 → v20 on both engines, declared above; no backfill, no row change.
+
+## 8. Security & RBAC
+
+Unchanged routes and permissions. Content validation never trusts the name or browser type; bounded
+parsing (entry count, expansion ratio, sizes, sector chains); `nosniff` and attachment disposition.
+
+## 9. Compatibility / rollout
+
+Development branch only. PROD: GF1 with the v19 → v20 upgrade, after owner authorization.
+Rollback before the upgrade: revert; after it: restore the preserved pre-migration generation.
+
+## 10. External boundaries / environment permissions
+
+Local SQLite, local real PostgreSQL 15, Chromium. DEV Supabase read-only bucket check. PROD: none in
+this phase.
+
+## 11. Evidence
+
+- T1 new `tests/test_admin_file_formats.py` (detector accepts each format, refuses macros, packaged
+  objects, executables, mismatches, renamed files; comprovante path still refuses DOCX) and
+  `tests/test_schema_v20_admin_file_formats.py` (v19 → v20 keeps rows and counters, tampered
+  predecessor refused, DB refuses a DOCX comprovante and accepts a DOCX admin file).
+- E-PG1: PostgreSQL v19 → v20 upgrade, provisioned v20, the same DB verdicts.
+- E-UI: real Chromium upload of a DOCX through Novo Arquivo, listed as DOCX, downloaded
+  byte-identical by a student; DOCX refused as a comprovante.
+- T2/T3 per TEP: schema-version pins, storage, ARQUIVOS and comprovante suites.
+
+## 12. Closure
+
+(filled at close)
