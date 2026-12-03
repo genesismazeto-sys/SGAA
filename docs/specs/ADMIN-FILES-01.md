@@ -168,13 +168,13 @@ this phase.
 
 ```
 DELTA-QUALIFIED
-against:      T5 71b5896 (D:\SGAA_tmpdmin_files01	5_junit.xml: 7104 passed, 12 class B fixed in
+against:      T5 71b5896 (D:\SGAA_tmp\admin_files01\t5_junit.xml: 7104 passed, 12 class B fixed in
               af44ba7, 165 opt-in skips, no class D)
 delta:        070db93, d4a9aad, 1154d77 (validator hardening, A1), 90218db (A2: legacy deferred, v20
               contract amended), af44ba7 (class-B pins), ba750ab (A3: upload failure feedback)
-reran:        delta lane on af44ba7 (D:\SGAA_tmpdmin_files01\delta_junit.xml: 3142 passed, 0 failed,
+reran:        delta lane on af44ba7 (D:\SGAA_tmp\admin_files01\delta_junit.xml: 3142 passed, 0 failed,
               25 skipped; schema v20 on SQLite and real PostgreSQL, storage, ARQUIVOS, comprovantes,
-              version pins); A3 focused batches (D:\SGAA_tmpdmin_files_feedbackatches: 197 + 81 +
+              version pins); A3 focused batches (D:\SGAA_tmp\admin_files_feedback\batches: 197 + 81 +
               69 + 35 + 286 passed, logging plugin on); local PG17 rehearsal of v19 -> v20 at 90218db
               (D:\SGAA_CUTOVER\gf1_v20_prep\REHEARSAL.json)
 invalidators: none (A3 changes the upload client and its CSS only: no schema, dependency, route or
