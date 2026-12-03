@@ -346,7 +346,9 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   at every layer. A3: Novo Arquivo tells an upload failure in the DS danger alert, apart from the file
   row (filename + state word); "Aguarde" only while a file is on its way. The production step is a
   GF1 with the v19 -> v20 upgrade, prepared outside the repository (`D:\SGAA_CUTOVER\gf1_v20_prep`,
-  not run; its preflight also reads the bucket's own MIME and size limits). PRODUCTION HOLD.
+  not run; its preflight also reads the bucket's own MIME and size limits). Owner visual acceptance
+  of A3 PASS and GF1-V20 authorization GRANTED 2026-12-03 for `1119770`; preflight PREFLIGHT_OK
+  (zero writes); the run is the owner's, from their terminal.
 - UI-B50 (`docs/specs/UI-B50.md`, R1, CLOSED 2026-12-01), development branch only, not deployed:
   Detalhes da turma draws a compact meter behind Total AAC / Total AE against the effective Matrix
   requirement (NA when it is 0; the number alone when unknown); new DS component inline progress

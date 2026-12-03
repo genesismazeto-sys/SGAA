@@ -190,3 +190,9 @@ invalidators: none (A3 changes the upload client and its CSS only: no schema, de
 - Residuals for the owner: legacy DOC / XLS / PPT deferred (D5); the comprovante forms keep the
   in-row failure message and "Aguarde" after a failure (same defect A3 fixed in Novo Arquivo; not
   changed, awaiting a decision).
+- 2026-12-03: owner visual acceptance PASS of the A3 upload feedback (evidence
+  `D:\SGAA_tmp\admin_files_feedback\after`); owner GF1-V20 authorization GRANTED for
+  `111977083d1675ce8102bd27c0c8c22d8fda2028` (ADMIN-FILES-01 with A3, the accepted UI-B50, schema
+  v19 -> v20). Read-only preflight PREFLIGHT_OK 2026-12-03T10:35 (PROD exact v19, bucket without a MIME
+  allowlist and within the size limit, ledger C13 chain OK, newest generation seq 299 VERIFIED,
+  public = `e314a24`, zero writes). The run itself is the owner's, from their terminal.
