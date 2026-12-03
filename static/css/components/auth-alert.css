@@ -38,6 +38,11 @@
 .login-form > .auth-alert{
   margin:0;
 }
+/* Admin -> Arquivos: the upload failure alert sits in the form grid, which
+   owns the spacing (components/form.css, separate failure feedback). */
+.direct-upload-alert > .auth-alert{
+  margin:0;
+}
 .auth-alert-icon{
   flex:0 0 auto;
   width:18px;

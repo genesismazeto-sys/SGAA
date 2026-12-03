@@ -1,5 +1,6 @@
 {% from 'components/pagination.html' import paginate with context %}
 {% import 'components/card_list.html' as cl %}
+{% from 'components/auth_alert.html' import auth_feedback %}
 {% extends "base.html" %}
 {% block title %}Arquivos (Admin){% endblock %}
 
@@ -7,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/modal.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/list-cards.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/actions-float.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/auth-alert.css', v=static_asset_version) }}">
   <style>
     /* Toolbar: override list-cards.css chips (scoped) */
     #admin-arquivos-toolbar .input-chip{ background:transparent; border-right:none; }
@@ -193,6 +195,8 @@
               the absolutely positioned "Arquivo" label (form.css FILE LIST). -#}
           <ul class="file-list" data-direct-upload-list aria-label="Arquivo em envio" aria-live="polite"></ul>
           <p class="form-note" data-direct-upload-status role="status"></p>
+          {#- A failed upload says why in the DS danger alert, apart from its row (direct-upload.js fills it). -#}
+          <div class="direct-upload-alert" data-direct-upload-error hidden>{{ auth_feedback('') }}</div>
 
           <div class="form-row">
             <label class="row-label">Nome do arquivo</label>

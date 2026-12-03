@@ -381,6 +381,33 @@ a.file-list-name:hover{ color:var(--accent-blue); text-decoration:underline; }
   overflow-wrap:anywhere;
   color:var(--danger-text);
 }
+/* Separate failure feedback (opt-in: a [data-direct-upload-error] alert in the
+   form, Admin -> Arquivos). The row names the file and its state in two texts
+   -- the filename keeps the primary colour and its ellipsis in every state;
+   the state word is secondary, danger when the upload failed -- and the reason
+   of a failure is the DS danger alert (components/auth_alert.html), the next
+   item of the form grid, pulled up under the list like the status line. */
+.file-list-name.file-list-name--state,
+.file-list-item[data-state="error"] .file-list-name.file-list-name--state{
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  padding-block:0;
+  white-space:nowrap;
+  color:var(--text-primary);
+}
+.file-list-filename{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.file-list-state{
+  flex:none;
+  margin-left:auto;
+  color:var(--text-secondary);
+}
+.file-list-item[data-state="error"] .file-list-state{ color:var(--danger-text); }
+.form-cards-narrow > .direct-upload-alert{ margin:-6px 0 0; }
 
 /* =============================================================
    TRAILING CHIP ON A PLAIN FIELD CARD

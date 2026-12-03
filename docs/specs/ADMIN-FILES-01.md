@@ -136,6 +136,28 @@ this phase.
   the admin-file set and from the v20 domain at every layer (validator, schema constant and both
   engines' CHECKs / custody function, browser map, input `accept`); legacy support deferred (D5).
   v20 was never applied outside test databases, so the v20 contract is amended in place.
+- A3 (2026-12-02, owner charter "ADMIN-FILES-01 — UPLOAD ERROR FEEDBACK", non-material: presentation
+  of the same states) — In Novo Arquivo a failed upload printed "<filename> — <reason>" in red inside
+  the file row and kept "Aguarde a conclusão do envio do arquivo." under it. Now the row keeps the
+  bare filename and a separate state word (Preparando… / Enviando… N% / Verificando… / Enviado /
+  Não enviado, the last in `--danger-text`; the row keeps its danger border and its remove button;
+  "Tentar novamente" only where a retry can help -- an interruption, a network or storage failure --
+  not after a final refusal: unsupported, empty or oversized file, a 400 / 413 / 422 at issue, a
+  `rejected` verification); the reason is the DS danger alert (`components/auth_alert.html` `auth_feedback`,
+  `--alert-red-*`, `role="alert"`) as the next item of the form grid; "Aguarde" shows only while a
+  file is on its way. Opt-in by markup (`[data-direct-upload-error]`): only Admin → Arquivos has it,
+  so the comprovante forms keep their current feedback (listed for the owner, not changed). Card,
+  list, labels, fields, buttons and modal width unchanged (before/after geometry at 1440 and 390).
+  Added scope: `static/js/direct-upload.js`, `templates/admin_arquivos.html`,
+  `static/css/components/form.css` and `auth-alert.css` (placement rules only, no colour),
+  `docs/design-system/README.md`. Evidence: `tests/test_admin_file_formats_browser.py` (DOCX upload,
+  macro refusal by verification, unsupported format, storage failure, retry; alert colours equal the
+  alert tokens; negative control: the previous client fails both admin tests). Focused TEP batches
+  (logging plugin on): catalogue 197, upload UI 81, S3-A 69, reclassification 35, storage / DS /
+  alert 286 -- all pass. The one browser failure of the first focused run
+  (`test_request_reclassification.py::test_a_student_corrects_the_activity_on_the_real_edit_form`,
+  `document.body` read during the redirect, under memory pressure) is class C: the test is unchanged
+  since `f559e3d`, passed 5/5 alone and in its file; recorded, not changed.
 - Process deviation (recorded, not hidden) — `docs/OPERATING_MODEL.md` §8 requires the R2
   independent review BEFORE the risky slice lands. Slice 1 (`71b5896`, schema v20) was pushed to
   the development branch before the review ran; the review then found two MATERIAL defects, fixed

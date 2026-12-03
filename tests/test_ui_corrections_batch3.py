@@ -115,11 +115,13 @@ MEASURE = """JSON.stringify((() => {
   const row = input.closest('.form-row'), label = row.querySelector(':scope > .row-label');
   const card = input.closest('[data-upload-card],[data-file-card]');
   const list = input.form.querySelector('[data-direct-upload-list]'), status = input.form.querySelector('[data-direct-upload-status]');
+  // ADMIN-FILES-01 A3: a form may tell a failure in its own alert, the last item of the upload section.
+  const alert = input.form.querySelector('[data-direct-upload-error]');
   const next = document.querySelector(%s).closest('.form-row');
   const grid = parseFloat(getComputedStyle(row.parentElement).rowGap);
   const box = e => e.getBoundingClientRect();
   const range = document.createRange(); range.selectNodeContents(label);
-  const shown = [card, list, status].filter(e => box(e).height > 0 && getComputedStyle(e).position !== 'absolute');
+  const shown = [card, list, status, alert].filter(e => e && box(e).height > 0 && getComputedStyle(e).position !== 'absolute');
   const lb = box(label), cb = box(card), lsb = box(list);
   const items = Array.from(list.querySelectorAll('li'));
   return {states: items.map(li => li.dataset.state), rowGap: grid,

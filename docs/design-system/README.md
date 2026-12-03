@@ -433,6 +433,17 @@ the unrendered `admin_turma_form.html`).
   hold no grid row open yet stay in the accessibility tree; `display:none` would
   drop the live region before its first announcement. Guide text is justified
   (last line start-aligned).
+* **Separate failure feedback (ADMIN-FILES-01 A3)** — opt-in by markup: a form
+  that holds `<div class="direct-upload-alert" data-direct-upload-error hidden>`
+  with `auth_feedback('')` (§2.6g, danger tone) gets it; today only Admin →
+  Arquivos. The row keeps the bare filename (`.file-list-filename`, ellipsis) and a
+  state word (`.file-list-state`: Preparando… / Enviando… N% / Verificando… /
+  Enviado / Não enviado — secondary, `--danger-text` when failed); the reason of a
+  failure is the danger alert, the next item of the form grid (pulled up 6px like
+  the status line); the status line says "Aguarde…" only while a file is still on
+  its way. Remove stays on the row; retry only where it can help (not after a
+  final refusal: format, size, empty, 400/413/422 at issue, `rejected` verification). Forms without the alert (comprovantes)
+  keep the in-row message. Pinned by `tests/test_admin_file_formats_browser.py`.
 
 ### 2.6e Select picker contract (UI batch 4)
 
@@ -550,6 +561,8 @@ cases, configured validity, and the single-owner / token-only contract).
 The one banner of every feedback state on the public authentication pages —
 `login.html`, `forgot_password.html`, `set_password.html` and the recovery
 card (§2.6f). Instructions, explanatory text and field hints are never alerts.
+Also the upload failure alert of Admin → Arquivos (§2.6d, separate failure
+feedback), placed by `.direct-upload-alert > .auth-alert{margin:0}`.
 
 **Owner:** `templates/components/auth_alert.html` — `auth_feedback(message, tone)`
 and `flash_feedback(category, message)`; styles in

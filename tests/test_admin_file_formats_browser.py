@@ -11,7 +11,7 @@ key, account or document.
 from __future__ import annotations
 
 import main
-from app.admin_file_formats import DOCX
+from app.admin_file_formats import DOCX, REJECTION_MESSAGES, UNSUPPORTED_MESSAGE
 from tests.canonical_matrix_test_support import login_admin
 from tests.canonical_request_documents_support import canonical_documents
 from tests.canonical_request_test_support import login_student
@@ -60,14 +60,71 @@ def _as(workspace, store, user_login, body):
         session.close()
 
 
+FEEDBACK_JS = """(() => {
+  const form = document.getElementById('admin-arquivo-form');
+  const li = form.querySelector('[data-direct-upload-list] li');
+  const box = form.querySelector('[data-direct-upload-error]');
+  const alert = box.querySelector('.auth-alert');
+  const style = alert ? getComputedStyle(alert) : null;
+  const probe = document.createElement('i');
+  document.body.appendChild(probe);
+  const token = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+  const out = {
+    state: li ? li.dataset.state : null,
+    filename: li ? li.querySelector('.file-list-filename')?.textContent : null,
+    word: li ? li.querySelector('.file-list-state')?.textContent : null,
+    text: li ? li.innerText : null,
+    status: form.querySelector('[data-direct-upload-status]').textContent,
+    alert: box.hidden ? null : alert.innerText.trim(),
+    role: alert ? alert.getAttribute('role') : null,
+    icon: !!(alert && alert.querySelector('svg.icon-tabler-alert-circle')),
+    alertBg: style && style.backgroundColor, alertBorder: style && style.borderTopColor,
+    alertText: style && style.color,
+    red: [token('--alert-red-bg'), token('--alert-red-border'), token('--alert-text')],
+    retry: li ? !li.querySelector('.file-list-action').hidden : null,
+    remove: !!(li && li.querySelector('.file-list-remove')),
+    submit: document.querySelector("button[form='admin-arquivo-form']").disabled,
+  };
+  probe.remove();
+  return out;
+})()"""
+
+
 def _pick(session, path):
     session.set_files("#admin-arquivo-input", path)
     session.wait_for(
         "['verified','error'].includes(document.querySelector('#admin-arquivo-form [data-direct-upload-list] li')"
-        "?.dataset.state)", timeout=20)
-    return session.evaluate(
-        "(() => { const li = document.querySelector('#admin-arquivo-form [data-direct-upload-list] li');"
-        " return {state: li.dataset.state, text: li.innerText}; })()")
+        "?.dataset.state)", timeout=30)
+    return session.evaluate(FEEDBACK_JS)
+
+
+def _assert_failed(feedback, name, message, *, retry):
+    """A failure: the row keeps the bare filename, the reason is the DS danger alert, nothing says "Aguarde".
+    Remove is always there; retry only where it can help (not after a final refusal)."""
+    assert feedback["state"] == "error", feedback
+    assert (feedback["filename"], feedback["word"]) == (name, "Não enviado"), feedback
+    assert message not in feedback["text"], feedback
+    assert feedback["alert"] == message, feedback
+    assert (feedback["role"], feedback["icon"]) == ("alert", True), feedback
+    assert [feedback["alertBg"], feedback["alertBorder"], feedback["alertText"]] == feedback["red"], feedback
+    assert feedback["status"] == "", feedback
+    assert (feedback["retry"], feedback["remove"], feedback["submit"]) == (retry, True, True), feedback
+
+
+class _FailingStorage(_TusSession):
+    """The synthetic storage host refusing the upload itself (HTTP 403: tus does not retry it)."""
+
+    fail = True
+
+    def _serve(self, params):
+        if self.fail and params["request"]["method"] == "POST":
+            self.tus.append("POST")
+            self.send("Fetch.fulfillRequest", {"requestId": params["requestId"], "responseCode": 403,
+                                               "responseHeaders": [
+                                                   {"name": "Access-Control-Allow-Origin", "value": self.base_url}],
+                                               "body": ""})
+            return
+        super()._serve(params)
 
 
 @browser_only
@@ -82,11 +139,15 @@ def test_a_docx_goes_through_novo_arquivo_and_a_student_gets_it_intact(workspace
         session.click("#btn-admin-arquivos-adicionar")
         session.pump(0.3)
         refused = _pick(session, macro)
-        assert refused["state"] == "error" and "macros" in refused["text"], refused
-        session.evaluate("document.querySelector('#admin-arquivo-form [data-direct-upload-list] li button')"
-                         "?.click(); true")
+        _assert_failed(refused, "Com macro.docx", REJECTION_MESSAGES["ACTIVE_CONTENT"], retry=False)
+        _evidence(session, "admin-arquivos-macro-recusado")
+        session.evaluate("document.querySelector('#admin-arquivo-form [data-direct-upload-list] li .file-list-remove')"
+                         ".click(); true")
+        assert session.evaluate(FEEDBACK_JS)["alert"] is None
         accepted = _pick(session, docx)
         assert accepted["state"] == "verified", accepted
+        assert (accepted["filename"], accepted["word"], accepted["alert"], accepted["status"],
+                accepted["submit"]) == ("Anexo 3 - Leitura de livro.docx", "Enviado", None, "", False), accepted
         _type(session, "#admin-arquivo-titulo", TITLE)
         _evidence(session, "admin-arquivos-docx-pronto")
         assert session.evaluate("window.__errors") == []
@@ -138,3 +199,42 @@ def test_a_docx_is_still_refused_as_a_comprovante(workspace):
 
     with _storage() as store:
         _as(workspace, store, login_student, body)
+
+
+@browser_only
+def test_novo_arquivo_tells_an_unsupported_format_and_a_failed_upload_apart_from_the_file(workspace):
+    text = workspace["files"] / "notas.txt"
+    text.write_bytes(b"notas")
+    docx = workspace["files"] / "Anexo 3 - Leitura de livro.docx"
+    docx.write_bytes(DOCUMENT)
+
+    with _storage() as store:
+        login_admin(workspace["client"])
+        session = _FailingStorage(workspace["client"], BINARY, workspace["downloads"], workspace["base_url"],
+                                  store=store)
+        try:
+            _viewport(session, 1440, 900)
+            _open(session, "/admin/arquivos")
+            unsupported = _pick(session, text)
+            _assert_failed(unsupported, "notas.txt", UNSUPPORTED_MESSAGE, retry=False)
+            assert session.tus == []
+            _evidence(session, "admin-arquivos-formato-recusado")
+
+            failed = _pick(session, docx)
+            _assert_failed(failed, "Anexo 3 - Leitura de livro.docx", "O envio foi interrompido. Tente novamente.",
+                           retry=True)
+            assert session.tus == ["OPTIONS", "POST"] and not store.objects
+            _evidence(session, "admin-arquivos-envio-falhou")
+
+            # Retry: the same row goes back through sending and verification; the alert leaves.
+            session.fail = False
+            session.evaluate("document.querySelector('#admin-arquivo-form .file-list-action').click(); true")
+            session.wait_for("document.querySelector('#admin-arquivo-form [data-direct-upload-list] li')"
+                             "?.dataset.state === 'verified'", timeout=30)
+            retried = session.evaluate(FEEDBACK_JS)
+            assert (retried["word"], retried["alert"], retried["status"], retried["retry"], retried["submit"]) == (
+                "Enviado", None, "", False, False), retried
+            assert [content for content, _mime in store.objects.values()] == [DOCUMENT]
+            assert session.evaluate("window.__errors") == []
+        finally:
+            session.close()

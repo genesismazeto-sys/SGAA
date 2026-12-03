@@ -16,9 +16,11 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
 
 - Flask; composition root `app/__init__.py::create_app`; `main.py` is a frozen
   compatibility facade. Structural refactor complete.
-- Logical schema `prod-1` v19 in the repository on SQLite and PostgreSQL (v17 permits activity
+- Logical schema `prod-1` v20 in the repository on SQLite and PostgreSQL (v17 permits activity
   correction; v18 expands the notification decision CHECK to include Devolvida, with no backfill;
-  v19 adds the DOCX fill-in templates of activity versions, purely additive).
+  v19 adds the DOCX fill-in templates of activity versions, purely additive; v20 lets admin ARQUIVOS
+  hold editable documents -- the storage MIME domain widens, a comprovante stays PDF / PNG / JPEG,
+  no row changes; `docs/specs/ADMIN-FILES-01.md`). PROD stays v19 until the GF1-V20 run.
   The processing repairs and controlled recovery are documented in `docs/request-processing-corrections.md`;
   the activity documentation guidance and templates in `docs/activity-document-guidance.md`.
   PROD PostgreSQL 17 is v19 (41 tables): the GF1-V19 of `4087eaf` (2026-11-19, ledger seq
@@ -337,10 +339,19 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   (UI-B47's dismissal, no second confirmation; Enviar opens the existing preview); read-only profiles
   keep a plain status icon. A compact choice dialog centres its buttons
   (`.modal-footer.btn-row--center`, DS README §3.1). Owner visual acceptance pending.
+- ADMIN-FILES-01 (`docs/specs/ADMIN-FILES-01.md`, R2, schema v20), development branch only, not
+  deployed: Admin -> Arquivos accepts DOCX, XLSX, PPTX, ODT, ODS and ODP besides PDF / PNG / JPEG,
+  decided by the bytes (owner `app/admin_file_formats.py`: no macros, packaged objects, executables,
+  DDE or external content); legacy DOC / XLS / PPT deferred (owner decision); comprovantes unchanged
+  at every layer. A3: Novo Arquivo tells an upload failure in the DS danger alert, apart from the file
+  row (filename + state word); "Aguarde" only while a file is on its way. The production step is a
+  GF1 with the v19 -> v20 upgrade, prepared outside the repository (`D:\SGAA_CUTOVER\gf1_v20_prep`,
+  not run; its preflight also reads the bucket's own MIME and size limits). PRODUCTION HOLD.
 - UI-B50 (`docs/specs/UI-B50.md`, R1, CLOSED 2026-12-01), development branch only, not deployed:
   Detalhes da turma draws a compact meter behind Total AAC / Total AE against the effective Matrix
   requirement (NA when it is 0; the number alone when unknown); new DS component inline progress
-  (DS README §2.10). Owner visual acceptance pending.
+  (DS README §2.10); A1 (`aecf3ce`): blue fill while open, DS positive green once met. Owner visual
+  acceptance PASS 2026-12-02.
 - UI-B48 (`docs/specs/UI-B48.md`, R1, CLOSED 2026-11-21), in PROD since GF1-3:
   the shared floating row-action bar now paints at `z-index:20` (`components/actions-float.css`), below
   `.popover` (1000) and `.modal-overlay` (40) and above the sticky header; open menus and dialogs are

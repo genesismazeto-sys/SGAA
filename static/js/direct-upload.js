@@ -146,6 +146,11 @@
     this.input = form.querySelector('input[type="file"][data-direct-upload-input]');
     this.list = form.querySelector('[data-direct-upload-list]');
     this.status = form.querySelector('[data-direct-upload-status]');
+    // Opt-in by markup (Admin -> Arquivos): a failure is told by the DS danger
+    // alert (components/auth_alert.html) under the list, apart from the row,
+    // which keeps the filename and a short state word.
+    this.errorBox = form.querySelector('[data-direct-upload-error]');
+    this.errorText = this.errorBox ? this.errorBox.querySelector('p') : null;
     this.entries = [];
     if (!this.input) return;
     this.input.disabled = false;
@@ -198,9 +203,9 @@
   DirectUploadForm.prototype.start = function (entry) {
     var self = this;
     var mime = declaredMime(entry.file.name, this.purpose);
-    if (!mime) return this.fail(entry, UNSUPPORTED_MESSAGE[this.purpose] || UNSUPPORTED_MESSAGE.comprovante);
-    if (entry.file.size <= 0) return this.fail(entry, 'O arquivo está vazio.');
-    if (entry.file.size > MAX_FILE_BYTES) return this.fail(entry, 'O arquivo excede o limite de 16 MiB.');
+    if (!mime) return this.fail(entry, UNSUPPORTED_MESSAGE[this.purpose] || UNSUPPORTED_MESSAGE.comprovante, true);
+    if (entry.file.size <= 0) return this.fail(entry, 'O arquivo está vazio.', true);
+    if (entry.file.size > MAX_FILE_BYTES) return this.fail(entry, 'O arquivo excede o limite de 16 MiB.', true);
     entry.state = 'hashing';
     this.refresh();
     sha256(entry.file).then(function (digest) {
@@ -223,7 +228,9 @@
         return self.finalize(entry);
       }
       if (result.status !== 201 || !result.body.intent_id || !result.body.apikey) {
-        return self.fail(entry, result.body.message || 'Não foi possível preparar o envio.');
+        // A refused request (400 / 413 / 422) is final for this file; anything else may pass on retry.
+        return self.fail(entry, result.body.message || 'Não foi possível preparar o envio.',
+          [400, 413, 422].indexOf(result.status) >= 0);
       }
       entry.intentId = result.body.intent_id;
       return self.upload(entry, result.body, mime);
@@ -281,15 +288,17 @@
           return;
         }
       }
-      self.fail(entry, result.body.message || 'O arquivo não pôde ser verificado.');
+      // Content the verification rejected stays rejected on retry.
+      self.fail(entry, result.body.message || 'O arquivo não pôde ser verificado.', result.body.state === 'rejected');
     }).catch(function () {
       self.fail(entry, 'Falha de rede ao verificar o arquivo.');
     });
   };
 
-  DirectUploadForm.prototype.fail = function (entry, message) {
+  DirectUploadForm.prototype.fail = function (entry, message, final) {
     entry.state = 'error';
     entry.message = message;
+    entry.final = !!final;
     this.refresh();
   };
 
@@ -365,10 +374,22 @@
         button.disabled = false;
       }
     });
+    var failed = this.entries.filter(function (entry) { return entry.state === 'error'; });
+    var separate = !!(this.errorBox && this.errorText);
     if (this.status) {
-      this.status.textContent = !blocked ? ''
+      // With a separate error alert, "Aguarde" is said only while a file is
+      // still on its way: a failed upload is not something to wait for.
+      var waiting = separate ? blocked && this.entries.some(function (entry) { return entry.state !== 'error'; })
+        : blocked;
+      this.status.textContent = !waiting ? ''
         : (this.purpose === 'admin_arquivo' ? 'Aguarde a conclusão do envio do arquivo.'
           : 'Aguarde a conclusão do envio dos comprovantes.');
+    }
+    if (separate) {
+      // Every failure carries its reason (fail() is always given one).
+      var message = failed.map(function (entry) { return entry.message || ''; }).join(' ');
+      if (this.errorText.textContent !== message) this.errorText.textContent = message;
+      this.errorBox.hidden = !failed.length;
     }
     if (!this.list) return;
     // Each entry owns ONE stable list item, updated in place: re-rendering on
@@ -387,6 +408,18 @@
         entry.node.appendChild(icon('file-text'));
         entry.label = document.createElement('span');
         entry.label.className = 'file-list-name';
+        if (separate) {
+          // The filename and its state are two texts; the reason of a failure
+          // is the alert's, never appended to the name.
+          entry.label.className += ' file-list-name--state';
+          entry.filename = document.createElement('span');
+          entry.filename.className = 'file-list-filename';
+          entry.filename.textContent = entry.file.name;
+          entry.stateLabel = document.createElement('span');
+          entry.stateLabel.className = 'file-list-state';
+          entry.label.appendChild(entry.filename);
+          entry.label.appendChild(entry.stateLabel);
+        }
         entry.node.appendChild(entry.label);
         var actions = document.createElement('span');
         actions.className = 'file-list-actions';
@@ -400,15 +433,25 @@
         entry.node.appendChild(actions);
         self.list.appendChild(entry.node);
       }
-      var text = entry.file.name;
-      if (entry.state === 'uploading') text += ' — ' + (entry.progress || 0) + '%';
-      else if (entry.state === 'hashing' || entry.state === 'pending') text += ' — preparando';
-      else if (entry.state === 'verifying') text += ' — verificando';
-      else if (entry.state === 'verified') text += ' — pronto';
-      else if (entry.state === 'error') text += ' — ' + (entry.message || 'erro');
-      entry.label.textContent = text;
+      if (separate) {
+        var word = 'Preparando…';
+        if (entry.state === 'uploading') word = 'Enviando… ' + (entry.progress || 0) + '%';
+        else if (entry.state === 'verifying') word = 'Verificando…';
+        else if (entry.state === 'verified') word = 'Enviado';
+        else if (entry.state === 'error') word = 'Não enviado';
+        entry.stateLabel.textContent = word;
+      } else {
+        var text = entry.file.name;
+        if (entry.state === 'uploading') text += ' — ' + (entry.progress || 0) + '%';
+        else if (entry.state === 'hashing' || entry.state === 'pending') text += ' — preparando';
+        else if (entry.state === 'verifying') text += ' — verificando';
+        else if (entry.state === 'verified') text += ' — pronto';
+        else if (entry.state === 'error') text += ' — ' + (entry.message || 'erro');
+        entry.label.textContent = text;
+      }
       entry.node.setAttribute('data-state', entry.state);
-      entry.retryButton.hidden = entry.state !== 'error';
+      // With the separate alert, retry is offered only where it can help (not for a final refusal).
+      entry.retryButton.hidden = entry.state !== 'error' || (separate && entry.final);
     });
   };
 

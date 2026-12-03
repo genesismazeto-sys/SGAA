@@ -127,12 +127,19 @@ def _pick(session, selector, files):
 
 ROWS = """JSON.stringify(Array.from(document.querySelectorAll('[data-direct-upload-list] li')).map(li => {
   const r = li.getBoundingClientRect();
-  const name = li.querySelector('.file-list-name');
+  // ADMIN-FILES-01 A3: with a separate failure alert the row's name is the bare filename (+ a state word).
+  const label = li.querySelector('.file-list-name');
+  const name = label.querySelector('.file-list-filename') || label;
+  const word = label.querySelector('.file-list-state');
+  const alert = li.closest('form').querySelector('[data-direct-upload-error]');
   const range = document.createRange(); range.selectNodeContents(name);
   return {
     state: li.dataset.state,
     kids: Array.from(li.children).map(k => (k.getAttribute('class') || '').split(' ')[0]),
     name: name.textContent,
+    word: word ? word.textContent : null,
+    wordColor: word ? getComputedStyle(word).color : null,
+    alert: alert && !alert.hidden ? alert.textContent.trim() : null,
     clipped: name.scrollWidth > name.clientWidth + 1,
     lines: new Set(Array.from(range.getClientRects()).map(x => Math.round(x.top))).size,
     nameColor: getComputedStyle(name).color,
@@ -181,7 +188,8 @@ def _open_surface(env, surface, width):
     return session, selector, remove_label
 
 
-def _assert_rows_fit(rows):
+def _assert_rows_fit(rows, final=()):
+    """``final``: names whose refusal is final where the form has the separate alert (no retry there)."""
     for row in rows:
         assert row["kids"] == ["lucide", "file-list-name", "file-list-actions"], row
         assert not row["overflow"] and not row["clipped"], row
@@ -191,7 +199,7 @@ def _assert_rows_fit(rows):
                    for b in shown), row
         labels = [b["label"].split(" ", 2)[:2] for b in shown]
         # Retry exists only while the file is in error.
-        assert (["Tentar", "novamente"] in labels) == (row["state"] == "error"), row
+        assert (["Tentar", "novamente"] in labels) == (row["state"] == "error" and row["name"] not in final), row
 
 
 @browser
@@ -213,13 +221,19 @@ def test_upload_rows_fit_their_controls_and_show_errors_on_every_surface(env, pi
         session.pump(0.4)
         rows = json.loads(session.evaluate(ROWS))
         assert [row["name"].split(" — ")[0] for row in rows] == expected
-        _assert_rows_fit(rows)
+        # ADMIN-FILES-01 A3: in Admin -> Arquivos an unsupported format is a final refusal (no retry).
+        _assert_rows_fit(rows, final=("bad.txt",) if surface == "admin_arquivos" else ())
         errors = [row for row in rows if row["state"] == "error"]
-        assert errors and all(row["nameColor"] == "rgb(185, 28, 28)" for row in errors)  # --danger-text
-        # ADMIN-FILES-01: Admin -> Arquivos names its own (wider) set; comprovantes keep theirs.
-        refusal = ("Envie um arquivo PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS ou ODP."
-                   if surface == "admin_arquivos" else "Envie somente arquivos PDF, PNG ou JPEG.")
-        assert refusal in next(r["name"] for r in rows if r["name"].startswith("bad.txt"))
+        if surface == "admin_arquivos":
+            # ADMIN-FILES-01: its own (wider) set; A3: the reason is the danger alert, the row keeps the
+            # bare filename and a danger state word.
+            assert errors and all(row["name"] == "bad.txt" and row["word"] == "Não enviado"
+                                  and row["wordColor"] == "rgb(185, 28, 28)" for row in errors), errors
+            assert errors[0]["alert"] == "Envie um arquivo PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS ou ODP."
+        else:
+            assert errors and all(row["nameColor"] == "rgb(185, 28, 28)" for row in errors)  # --danger-text
+            assert "Envie somente arquivos PDF, PNG ou JPEG." in next(
+                r["name"] for r in rows if r["name"].startswith("bad.txt"))
         if surface != "admin_arquivos":
             assert rows[0]["name"].endswith("Falha de rede ao preparar o envio.") and rows[0]["lines"] >= 2, rows[0]
         for row in rows:
