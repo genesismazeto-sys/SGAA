@@ -1,6 +1,6 @@
 # SPEC ADMIN-FILES-01 — Editable document formats for Admin → Arquivos (schema v20)
 
-Status: FROZEN 2026-12-02
+Status: CLOSED 2026-12-02 (development branch; not deployed; GF1-V20 prepared, PRODUCTION HOLD)
 Charter: owner request "ADMIN FILES FORMAT REGRESSION" (2026-12-02). Admin → Arquivos → Novo Arquivo
 must accept editable institutional documents (Word, Excel, PowerPoint, legacy Office, OpenDocument,
 Google Docs exports) besides PDF and images; comprovantes keep PDF / PNG / JPEG. Owner decisions
@@ -166,4 +166,27 @@ this phase.
 
 ## 13. Closure
 
-(filled at close)
+```
+DELTA-QUALIFIED
+against:      T5 71b5896 (D:\SGAA_tmpdmin_files01	5_junit.xml: 7104 passed, 12 class B fixed in
+              af44ba7, 165 opt-in skips, no class D)
+delta:        070db93, d4a9aad, 1154d77 (validator hardening, A1), 90218db (A2: legacy deferred, v20
+              contract amended), af44ba7 (class-B pins), ba750ab (A3: upload failure feedback)
+reran:        delta lane on af44ba7 (D:\SGAA_tmpdmin_files01\delta_junit.xml: 3142 passed, 0 failed,
+              25 skipped; schema v20 on SQLite and real PostgreSQL, storage, ARQUIVOS, comprovantes,
+              version pins); A3 focused batches (D:\SGAA_tmpdmin_files_feedbackatches: 197 + 81 +
+              69 + 35 + 286 passed, logging plugin on); local PG17 rehearsal of v19 -> v20 at 90218db
+              (D:\SGAA_CUTOVER\gf1_v20_prep\REHEARSAL.json)
+invalidators: none (A3 changes the upload client and its CSS only: no schema, dependency, route or
+              server validation; its risk class -- the upload UI suites -- was rerun)
+```
+
+- Commits: `9ac2970` (freeze), `71b5896` (feature, schema v20), `070db93`, `d4a9aad`, `1154d77`
+  (A1), `90218db` (A2), `af44ba7` (class B), `ba750ab` (A3), this close.
+- Independent R2 review: FAIL on `71b5896` (A1) -> targeted recheck PASS on `d4a9aad`; the later
+  commits are owner-decided narrowing (A2), test pins and presentation (A3). Process deviation above.
+- Production: GF1-V20 (`D:\SGAA_CUTOVER\gf1_v20_prep`), owner terminal only, after owner
+  authorization; the candidate also carries UI-B50 (accepted 2026-12-02).
+- Residuals for the owner: legacy DOC / XLS / PPT deferred (D5); the comprovante forms keep the
+  in-row failure message and "Aguarde" after a failure (same defect A3 fixed in Novo Arquivo; not
+  changed, awaiting a decision).
