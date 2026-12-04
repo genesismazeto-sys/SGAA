@@ -1,6 +1,6 @@
 # SPEC ADMIN-FILES-01 — Editable document formats for Admin → Arquivos (schema v20)
 
-Status: CLOSED 2026-12-02 (development branch; not deployed; GF1-V20 prepared, PRODUCTION HOLD)
+Status: CLOSED 2026-12-02; IN PRODUCTION 2026-12-04 (GF1-V20, `1119770`, dpl_88HNizUF7oD2frjvjXJdVjHZUyvi, schema v20)
 Charter: owner request "ADMIN FILES FORMAT REGRESSION" (2026-12-02). Admin → Arquivos → Novo Arquivo
 must accept editable institutional documents (Word, Excel, PowerPoint, legacy Office, OpenDocument,
 Google Docs exports) besides PDF and images; comprovantes keep PDF / PNG / JPEG. Owner decisions
@@ -196,3 +196,13 @@ invalidators: none (A3 changes the upload client and its CSS only: no schema, de
   v19 -> v20). Read-only preflight PREFLIGHT_OK 2026-12-03T10:35 (PROD exact v19, bucket without a MIME
   allowlist and within the size limit, ledger C13 chain OK, newest generation seq 299 VERIFIED,
   public = `e314a24`, zero writes). The run itself is the owner's, from their terminal.
+- 2026-12-04: PRODUCTION CLOSURE. GF1-V20 COMMITTED: deployment `dpl_88HNizUF7oD2frjvjXJdVjHZUyvi`
+  (code `88cd6e93…`) promoted 2026-12-04T11:43:57Z; PROD schema v20 (contract `4de40017…`, catalog
+  `46b6355b…`, identity VERIFIED); hosted_smoke PASS 10/10; public proof VERIFIED; ledger C13, 310
+  entries, chain OK, head `85b696f0…`, unresolved operation none, cadence exception not breached (C14
+  window intact). Ledger: 300 pre-migration generation (preserved), 301 drill VERIFIED, 302 grant, 303
+  post-migration v20 generation, 304 daily v20 generation (task repinned to `gf1_v20` on 2026-12-03),
+  305-310 deployment, authorize-code and promotion. Two operational interruptions (overlapping runs
+  leaving an abandoned backup lock; a blocked console defeating the daily-task wait) were recovered
+  without repeating a stage; recorded as PD-1 / PD-2 in `PROJECT_STATE.md` (Known procedural
+  deficiencies). Pending: authenticated smoke (`SMOKE_V20.md`) and the comprovante feedback decision.

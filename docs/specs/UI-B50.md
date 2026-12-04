@@ -1,7 +1,8 @@
 # SPEC UI-B50 — Inline academic progress in Detalhes da turma
 
-Status: CLOSED 2026-12-01 (development branch; not deployed); owner visual acceptance PASS 2026-12-02
-(local instance, after A1)
+Status: CLOSED 2026-12-01; owner visual acceptance PASS 2026-12-02
+(local instance, after A1); IN PRODUCTION 2026-12-04 via GF1-V20 (`1119770`,
+dpl_88HNizUF7oD2frjvjXJdVjHZUyvi; record in ADMIN-FILES-01 §13)
 Charter: "UI-B50 — Inline academic progress indicators" (owner requirements, 2026-12-01). In Admin →
 Turmas → Detalhes da turma, the Total AAC and Total AE cells carry a compact progress indicator
 behind the number. Starting HEAD `96727e7`; synthetic data only; commit and push to the development

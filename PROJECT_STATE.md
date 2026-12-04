@@ -20,16 +20,15 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   correction; v18 expands the notification decision CHECK to include Devolvida, with no backfill;
   v19 adds the DOCX fill-in templates of activity versions, purely additive; v20 lets admin ARQUIVOS
   hold editable documents -- the storage MIME domain widens, a comprovante stays PDF / PNG / JPEG,
-  no row changes; `docs/specs/ADMIN-FILES-01.md`). PROD stays v19 until the GF1-V20 run.
+  no row changes; `docs/specs/ADMIN-FILES-01.md`). PROD is v20 since GF1-V20 (2026-12-04).
   The processing repairs and controlled recovery are documented in `docs/request-processing-corrections.md`;
   the activity documentation guidance and templates in `docs/activity-document-guidance.md`.
-  PROD PostgreSQL 17 is v19 (41 tables): the GF1-V19 of `4087eaf` (2026-11-19, ledger seq
-  239-250) upgraded it from v18 with `python -m app.pg_schema upgrade` in one transaction, after
-  a preserved, restore-drilled pre-migration generation; earlier, the GF1 of `5b989cd` (seq
-  190-199) took it from v17 to v18. The GF1 of `107f63e` (2026-11-21) published code only and left
-  the schema at v19. The daily governed generations, which validate the exact version, still run
-  from the v19 worktree of `4087eaf` (`docs/activity-document-guidance.md`, Publication); its v19
-  tools fit the unchanged schema.
+  PROD PostgreSQL 17 is v20 (41 tables, contract `4de40017…`): the GF1-V20 of `1119770`
+  (2026-12-03/04, ledger seq 300-310) upgraded it from v19 with `python -m app.pg_schema upgrade` in
+  one transaction, after a preserved, restore-drilled pre-migration generation; earlier, GF1-V19 of
+  `4087eaf` (2026-11-19, seq 239-250) took it from v18 to v19 and the GF1 of `5b989cd` (seq 190-199)
+  from v17 to v18. The daily governed generations, which validate the exact version, run from the
+  v20 worktree of `1119770` (`D:\SGAA_wt\gf1_v20`) since 2026-12-03.
 - PostgreSQL schema authority, runtime dialect and transaction semantics are in
   place. The production database is hosted in Supabase PostgreSQL 17; Path-B
   migration, governed Layer-2 backup/restore and the production cutover are recorded.
@@ -215,6 +214,21 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   pinned requirements of `4087eaf` (Python 3.12.10); the transitive package versions of the lost venv that
   ran T5 `e8c5107` are unknown. Authenticated smoke of the modal refusal in production and the owner's
   visual check: pending. Record: `D:\SGAA_CUTOVER\gf1_e314a24\README.txt`.
+- GF1-V20 (2026-12-03 to 2026-12-04; owner visual acceptance PASS and authorization GRANTED in chat
+  2026-12-03, reference `owner-gf1-v20-admin-files`, COMMITTED): published `1119770` -- ADMIN-FILES-01
+  (editable admin file formats, A3 upload-failure alert) and UI-B50 (A1) -- with the v19 -> v20
+  upgrade. Ledger seq 300 pre-migration v19 generation (manifest `048a53e6…`, preserved outside
+  rotation in `gf1-preserved\gf1_v20-pre-v20`), 301 its PostgreSQL 17 restore drill (41 tables, 71
+  objects, VERIFIED), 302 the GF1 grant, upgrade + strict v20 proof (contract `4de40017…`, catalog
+  `46b6355b…`, no editable rows before deploy), 303 post-migration v20 generation, 304 daily v20
+  generation (task repinned to `gf1_v20`), 305-306 deployment, 307-308 authorize-code COMMITTED,
+  309-310 promotion COMMITTED (head `85b696f0…`). Deployment `dpl_88HNizUF7oD2frjvjXJdVjHZUyvi`, code
+  `88cd6e93…`; hosted_smoke PASS 10/10; public proof VERIFIED (static features too); schema identity
+  v20 VERIFIED. Qualified by TEP §6 delta qualification (DELTA-QUALIFIED vs T5 `71b5896`, lane
+  `af44ba7`). The run needed two governed recoveries (Known procedural deficiencies below); no backup,
+  migration, drill or test was repeated. Authenticated smoke (`SMOKE_V20.md`): pending. Record:
+  `D:\SGAA_CUTOVER\gf1_v20_prep\` (`execution.log`, `final-report.json`, README "RECOVERY" and
+  "CONTINUATION" sections).
 - SMOKE-AUTH-01 (2026-11-21 23:37 local; 2026-11-22T02:37Z; operational verification,
   PARTIALLY VERIFIED): the pending authenticated checks of `SMOKE_502B14F` / `SMOKE_227EC51` /
   `SMOKE_107F63E` / `SMOKE_V19` were consolidated into one nonduplicated checklist
@@ -230,17 +244,18 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
 - Web runtime: Vercel Hobby project `sgaa` (`https://sgaa.vercel.app`), Supabase Free PROD
   `sgaa-prod` (`uckadhcwfknklmdktuyi`) holding the migrated data, canonical storage bucket and the
   Google Drive mirror (proven at C11). Every PROD action follows the runbook and the ledger.
-- Code in production: `e314a249c4fed62139fd84ed2d9bf2a5a3c5e400`, deployment
-  `dpl_GjjzRoghWwFqq8ProdLV9SsNsQRi` (served code identity
-  `bb9eee856c4eeb1bbc807b014abbbdc8280902aba43c172a4ca83a5fbcbc72aa`, deploy tree
-  `e67ce11f…`, verified at the public address), schema v19, published by GF1-5 on 2026-12-01.
-  Previous deployment: `2e19a39` / `dpl_BDkVyuBeTjp3zCStNQKhaHLhW6t6` (code `a3398fa6…`),
+- Code in production: `111977083d1675ce8102bd27c0c8c22d8fda2028`, deployment
+  `dpl_88HNizUF7oD2frjvjXJdVjHZUyvi` (served code identity
+  `88cd6e931ce1e7f20aba33c3fa3828e3141a09a9e7dca1278e9844313cba0b82`, verified at the public
+  address), schema v20, published by GF1-V20 on 2026-12-04 (promotion 11:43:57Z).
+  Previous deployment: `e314a24` / `dpl_GjjzRoghWwFqq8ProdLV9SsNsQRi` (code `bb9eee85…`),
   superseded; after C13 it is never re-promoted (forward fix only). The Vercel project has no Git
   connection: pushes deploy nothing; every deployment is `tools/deploy_audit.py deploy` under a GF1.
-- Cutover ledger (outside the repository): at the close of GF1-5 (2026-12-01T13:34:25Z) it was
-  verified at C13, 297 entries, chain OK, head
-  `1b55c399d69470a503044f6d8a109ebbaf0361f7d76cbee0de9ec5c189653add`, no unresolved operation and
-  no write barrier. Each later daily generation appends an entry, so the current head is
+- Cutover ledger (outside the repository): at the close of GF1-V20 (2026-12-04T11:44:13Z) it was
+  verified at C13, 310 entries, chain OK, head
+  `85b696f0b04b864faea0623f03e6c68f6a6518495b7d6ad17568401c5b324b6c`, no unresolved operation and
+  no write barrier; cadence exception not breached, clean since 2026-12-01T13:01:14Z (C14
+  qualifying window intact). Each later daily generation appends an entry, so the current head is
   `cutover_ledger status`, not this line.
 - Backups: the production A20 scheduler runs on the hosted platform; it records
   complete deliveries to every connected drive. The separate operator-run governed
@@ -254,7 +269,11 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   generation, NOT the separate A20-generated hosted snapshot. The drill
   receipt is in the cutover ledger; its publication to the PROD Banco de dados
   posture remains pending via the governed `ops_backup publish` procedure.
-- The daily governed backup task (Windows Task Scheduler, 20:00) runs
+- Since 2026-12-03 (same-day repin, `repin_daily_v20.ps1`) the daily task runs from the v20
+  worktree `D:\SGAA_wt\gf1_v20` of `1119770`; its first v20 run (2026-12-04 07:53, result 0) produced
+  seq 304 (schema 20, VERIFIED, re-verified from disk); next scheduled run 2026-12-04 20:00. The
+  2026-12-03 20:00 run was refused by an abandoned lock and recorded nothing (see GF1-V20). History:
+- The daily governed backup task (Windows Task Scheduler, 20:00) ran
   `D:\SGAA_CUTOVER\daily_governed_backup.ps1` from the v19 worktree of `4087eaf` since GF1-V19
   (unchanged by GF1-CONSOLIDATED, GF1-2 and GF1-3); the runs of 2026-11-20 and 2026-11-21 produced
   generations seq 252 and seq 260 (schema 19, both VERIFIED; seq 260 re-verified after the GF1-2
@@ -339,17 +358,15 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   (UI-B47's dismissal, no second confirmation; Enviar opens the existing preview); read-only profiles
   keep a plain status icon. A compact choice dialog centres its buttons
   (`.modal-footer.btn-row--center`, DS README §3.1). Owner visual acceptance pending.
-- ADMIN-FILES-01 (`docs/specs/ADMIN-FILES-01.md`, R2, schema v20), development branch only, not
-  deployed: Admin -> Arquivos accepts DOCX, XLSX, PPTX, ODT, ODS and ODP besides PDF / PNG / JPEG,
+- ADMIN-FILES-01 (`docs/specs/ADMIN-FILES-01.md`, R2, schema v20), in PROD since GF1-V20
+  (2026-12-04): Admin -> Arquivos accepts DOCX, XLSX, PPTX, ODT, ODS and ODP besides PDF / PNG / JPEG,
   decided by the bytes (owner `app/admin_file_formats.py`: no macros, packaged objects, executables,
   DDE or external content); legacy DOC / XLS / PPT deferred (owner decision); comprovantes unchanged
   at every layer. A3: Novo Arquivo tells an upload failure in the DS danger alert, apart from the file
-  row (filename + state word); "Aguarde" only while a file is on its way. The production step is a
-  GF1 with the v19 -> v20 upgrade, prepared outside the repository (`D:\SGAA_CUTOVER\gf1_v20_prep`,
-  not run; its preflight also reads the bucket's own MIME and size limits). Owner visual acceptance
-  of A3 PASS and GF1-V20 authorization GRANTED 2026-12-03 for `1119770`; preflight PREFLIGHT_OK
-  (zero writes); the run is the owner's, from their terminal.
-- UI-B50 (`docs/specs/UI-B50.md`, R1, CLOSED 2026-12-01), development branch only, not deployed:
+  row (filename + state word); "Aguarde" only while a file is on its way. Owner visual acceptance
+  of A3 PASS and GF1-V20 authorization GRANTED 2026-12-03 for `1119770`; published by GF1-V20 with
+  the v19 -> v20 upgrade (Release history). Authenticated smoke pending.
+- UI-B50 (`docs/specs/UI-B50.md`, R1, CLOSED 2026-12-01), in PROD since GF1-V20 (2026-12-04):
   Detalhes da turma draws a compact meter behind Total AAC / Total AE against the effective Matrix
   requirement (NA when it is 0; the number alone when unknown); new DS component inline progress
   (DS README §2.10); A1 (`aecf3ce`): blue fill while open, DS positive green once met. Owner visual
@@ -378,6 +395,33 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   ~7,183 tests collected on 2026-11-21; the last complete run (T5 `e8c5107`) took ~1 h 30 min with the
   real-PG lanes on. Run detached with ≥5 GB free RAM, from a clean checkout (the project-root
   isolation guard fails the session when another process writes there).
+
+## Known procedural deficiencies (GF1 operator scripts; open, for later correction)
+
+Recorded from GF1-V20 (2026-12-03/04). Neither interruption damaged data, the ledger or the C14
+window; both were recovered under the same GF1 without repeating a completed stage.
+
+- PD-1, overlapping executions / no run-level lock. `run_gf1_v20.ps1` was started twice: run A
+  (10:47) stalled in its console after recording generation seq 300; run B (11:03, second window)
+  saw seq 300 as newest and started another v19 generation (backup lock 11:04:21). Run A resumed,
+  preserved and drilled seq 300 (seq 301), recorded the grant (302) and upgraded to v20, then its
+  post-migration backup met run B's lock (`RUN_IN_PROGRESS`) and stopped. Run B was ended unfinished,
+  leaving an abandoned `.ops_backup.lock` (reclaimed by `ops_backup` only after 13 h) and an
+  unregistered partial set `20261203T140421Z-auto-daily` (still on disk; cleanup is a later governed
+  decision). That night's 20:00 daily run was refused by the lock. Recovery: same-day repin
+  (`repin_daily_v20.ps1`) and, after the lock aged out, `resume_gf1_v20_after_lock.ps1`.
+  Correction owed: a gate-level single-instance lock/sentinel refusing a second run, and an
+  ops_backup lock that records its owner PID so a dead owner is detectable.
+- PD-2, console stalls defeat time-bounded waits. Every log line is written to the console before
+  the file; a paused console (QuickEdit click/selection) blocks the script. On 2026-12-04 the
+  resume's console was blocked 07:57:28-08:28 during the 25-minute `DAILY_TASK_V20` wait; on resume
+  it judged the task by its stale 07:57 state (Running, 267009) and stopped `DAILY_V20_RUN_FAILED`,
+  although the task had finished at 07:59 (result 0, seq 304). Recovery:
+  `continue_gf1_v20_deploy.ps1` re-verified seq 303/304 and ran the verbatim deploy-to-report tail.
+  Correction owed: disable QuickEdit for the gate console (or write the file before the console),
+  and re-read the task state after the wait instead of asserting on the last sampled values.
+- The same stall class appeared in GF1-V19 (Release history); one terminal per gate, no clicks
+  inside it, remains the operating instruction until PD-1/PD-2 are corrected.
 
 ## Known test debt (not blockers)
 
