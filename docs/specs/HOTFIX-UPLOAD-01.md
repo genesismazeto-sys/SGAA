@@ -1,6 +1,6 @@
 # SPEC HOTFIX-UPLOAD-01 — Student attachment upload failure
 
-Status: FROZEN 2026-12-08
+Status: CLOSED 2026-12-08: development branch (`4d51b0b`), not deployed; release candidate prepared, PRODUCTION HOLD
 Charter: "HOTFIX: Student attachment upload failure" (owner, 2026-12-08, URGENT, active production
 incident). Restore reliable comprovante uploads; terminate a failed upload's pending state; extend the
 accepted ADMIN-FILES-01 A3 failure feedback to the comprovante forms. Local/DEV verification;
@@ -189,3 +189,40 @@ synthetic storage host). GF1 deployment: owner gate, not executed by this phase.
   synchronous failure is now final, so no retry is offered there.
 
 ## 17. Closure
+
+```
+DELTA-QUALIFIED
+against:      T5 71b5896 (ADMIN-FILES-01; 7104 passed) as carried by GF1-V20 1119770 (delta lane
+              af44ba7 3142 passed; A3 upload-UI batches)
+delta:        56ca75e, 4d51b0b -- app/file_validation.py (three constants), static/js/direct-upload.js,
+              static/css/components/{form,auth-alert}.css, three comprovante templates, base.html /
+              base_aluno.html (asset version only), tests
+reran:        impact set on 56ca75e (D:\SGAA_tmp\hotfix_upload\evidence\run3_junit.xml: 477 passed, 0
+              failed; validator, comprovante routes, S3-A / S3-B, Arquivos, every upload-UI browser
+              suite, request flows, CSRF e2e, CSRF and route inventories); upload-UI consumers on
+              4d51b0b (run4_junit.xml: 208 passed, 0 failed); real Chromium; RED controls recorded (§16)
+invalidators: none (no schema, dependency, route, RBAC, CSRF or fixture change; the validator keeps
+              every check and only admits larger images, covered by its owner tests and the route test)
+```
+
+- Commits: `56c5809` (freeze), `56ca75e` (fix: 50 MP cap, session refusal, A3 on comprovante forms),
+  `4d51b0b` (A2: credential changed elsewhere, review N1-N4), this close.
+- Independent R2 review (fresh context, before push): FAIL on `56ca75e` (M1, a redirected session
+  refusal still retryable) -> targeted recheck PASS on `4d51b0b`. Published by fast-forward push of
+  `4d51b0b` to the development branch (local = origin = ls-remote, 0/0).
+- AC: AC1 phone photos (12-50 MP JPEG, PNG) verified and attached -- validator and route tests,
+  browser `test_a_phone_photo_is_verified_and_the_request_is_sent_with_it`; AC2 / AC2a failures end
+  their wait, the reason in the DS danger alert, retry only where it can help, a lost session told as
+  such (CSRF page, JSON 401, credential-changed redirect); AC3 the form keeps its fields and verified
+  files and the request goes after a retry; three surfaces (Nova Requisição, request detail, admin
+  Requisições modal) and 1440 / 390 px. Evidence: `D:\SGAA_tmp\hotfix_upload\EVIDENCE.md`, screenshots
+  in `evidence\shots`.
+- Production: NOT DEPLOYED, promotion HOLD. Code-only release candidate prepared in
+  `D:\SGAA_CUTOVER\gf1_4d51b0b` (worktree `D:\SGAA_wt\gf1_4d51b0b`; audited export CLEAN, tree
+  `d52fc1f7…`, code `710811de…`; schema v20 unchanged; runner derived from `gf1_e314a24` with a
+  -PENDING grant guard). Read-only preflight 2026-12-08 stopped `DAILY_TASK_NOT_OPERATIONAL`: the
+  2026-12-07 daily run recorded its generation (seq 314) but its process ended before the RESULT line
+  (task result 0x8007042B); outside this charter (backup tooling), the gate was not bypassed.
+- Residuals for the owner: why the reporting student's session ended (§15); the form's typed fields are
+  lost on the reload a lost session needs; long filenames ellipsize in comprovante rows (A3 contract);
+  the two repeatedly refused PDFs (protected-PDF policy, §15); memory headroom at the 50 MP worst case.

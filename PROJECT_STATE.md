@@ -229,6 +229,17 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   migration, drill or test was repeated. Authenticated smoke (`SMOKE_V20.md`): pending. Record:
   `D:\SGAA_CUTOVER\gf1_v20_prep\` (`execution.log`, `final-report.json`, README "RECOVERY" and
   "CONTINUATION" sections).
+- HOTFIX-UPLOAD-01 (`docs/specs/HOTFIX-UPLOAD-01.md`, R2, URGENT, CLOSED 2026-12-08 on the development
+  branch, `4d51b0b`; NOT DEPLOYED, promotion HOLD): two production defects in student comprovante uploads.
+  (1) A session that ended while the form was open: CSRF refused the upload intent with an HTML 400 page
+  (PROD log 2026-12-08T17:30:59Z), and the client showed "Não foi possível preparar o envio." with a useless
+  retry and a lasting "Aguarde"; a 401, a non-JSON 400 / 403 or a redirected page is now a final session
+  refusal with an actionable message. (2) `app/file_validation.py` capped images at 8 MP, so every phone
+  photo was refused as malformed; the cap is 50 MP (all other checks unchanged). The ADMIN-FILES-01 A3
+  failure feedback now serves the three comprovante forms. R2 review FAIL -> recheck PASS. Release
+  candidate `D:\SGAA_CUTOVER\gf1_4d51b0b` (code-only, schema v20, tree `d52fc1f7…`, code `710811de…`);
+  its read-only preflight stopped on the daily task's 2026-12-07 exit code (generation seq 314 was
+  recorded) -- rerun the preflight after a clean daily run. Production keeps both defects until GF1.
 - SMOKE-AUTH-01 (2026-11-21 23:37 local; 2026-11-22T02:37Z; operational verification,
   PARTIALLY VERIFIED): the pending authenticated checks of `SMOKE_502B14F` / `SMOKE_227EC51` /
   `SMOKE_107F63E` / `SMOKE_V19` were consolidated into one nonduplicated checklist
@@ -383,6 +394,10 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   resources only, and there is no persistent bucket. Its bucket `/empty` is
   asynchronous: delete objects before the bucket.
 - Supabase PROD `sgaa-prod` (`uckadhcwfknklmdktuyi`): every action on it is a user gate.
+- PROD request logs: the Vercel MCP log tools answer 403; the user-authenticated pinned CLI
+  `npx --yes vercel@63.1.2 logs --project <prj> --scope <team> --environment production --json` reads
+  them (Hobby retains about one hour). Raw output carries request metadata: keep it outside the
+  repository and redact it in any record.
 - The DEV rehearsal credential is still active outside the repository; the user
   revokes it when rehearsals end.
 - Real-PG lanes need `SGAA_PG_TEST_URL` (local PostgreSQL 15 or 17; the PROD major is 17);
