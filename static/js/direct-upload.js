@@ -92,16 +92,19 @@
       return response.json().then(function (payload) {
         return { status: response.status, body: payload || {}, json: true };
       }, function () {
-        return { status: response.status, body: {}, json: false };
+        return { status: response.status, body: {}, json: false, redirected: response.redirected };
       });
     });
   }
 
   // The request never reached the upload code: the session is gone or the page
-  // is stale (CSRF refuses with a page, not JSON), or the server asks for a new
-  // login.  Retrying from this page cannot help; reloading it can.
+  // is stale -- CSRF refuses with a page, not JSON; a credential changed
+  // elsewhere sends the request on to the login page (fetch follows the
+  // redirect) -- or the server asks for a new login.  Retrying from this page
+  // cannot help; reloading it can.
   function sessionRefused(result) {
-    return result.status === 401 || (!result.json && (result.status === 400 || result.status === 403));
+    return result.status === 401
+      || (!result.json && (result.redirected || result.status === 400 || result.status === 403));
   }
 
   function formAttr(form, name, fallback) {

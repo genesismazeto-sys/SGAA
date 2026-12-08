@@ -189,12 +189,12 @@ def _open_surface(env, surface, width):
     return session, selector, remove_label
 
 
-def _assert_rows_fit(rows, final=()):
-    """``final``: names whose refusal is final where the form has the separate alert (no retry there)."""
+def _assert_rows_fit(rows, final=(), may_clip=()):
+    """``final``: names whose refusal is final (no retry). ``may_clip``: names a narrow row may cut, only
+    with its ellipsis (A3: the reason is the alert's, never the row's)."""
     for row in rows:
         assert row["kids"] == ["lucide", "file-list-name", "file-list-actions"], row
-        # A long filename may be cut only by its ellipsis (A3: the reason is the alert's, never the row's).
-        assert not row["overflow"] and (not row["clipped"] or row["ellipsis"]), row
+        assert not row["overflow"] and (not row["clipped"] or (row["name"] in may_clip and row["ellipsis"])), row
         shown = [b for b in row["buttons"] if b["shown"]]
         # Icon-only 24px controls, inside the row and centred on it, no text spilling out.
         assert all(b["w"] == 24 and b["h"] == 24 and b["inside"] and b["centred"] and b["icon"] and b["text"] == ""
@@ -225,7 +225,7 @@ def test_upload_rows_fit_their_controls_and_show_errors_on_every_surface(env, pi
         assert [row["name"] for row in rows] == expected
         # A3 (ADMIN-FILES-01; HOTFIX-UPLOAD-01 on the comprovante forms): an unsupported format is a final
         # refusal (no retry); the row keeps the bare filename and a danger state word; the reason is the alert.
-        _assert_rows_fit(rows, final=("bad.txt",))
+        _assert_rows_fit(rows, final=("bad.txt",), may_clip=(LONG_FILE,) if surface != "admin_arquivos" else ())
         errors = [row for row in rows if row["state"] == "error"]
         assert errors and all(row["word"] == "Não enviado" and row["wordColor"] == "rgb(185, 28, 28)"
                               for row in errors), errors

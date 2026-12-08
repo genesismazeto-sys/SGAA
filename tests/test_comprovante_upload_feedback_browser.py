@@ -265,10 +265,12 @@ def test_a_refused_file_offers_remove_only_and_the_request_still_goes(workspace)
 
 
 @browser_only
-@pytest.mark.parametrize("csrf", [True, False], ids=["csrf-page-400", "json-401"])
-def test_a_session_that_ended_while_the_form_was_open_is_told_as_such(workspace, csrf):
+@pytest.mark.parametrize("csrf,ending", [(True, "cookie"), (False, "cookie"), (True, "credential")],
+                         ids=["csrf-page-400", "json-401", "credential-changed-302"])
+def test_a_session_that_ended_while_the_form_was_open_is_told_as_such(workspace, csrf, ending):
     """As in production: CSRF on, the session gone before the upload. The issue request is refused
-    before the upload code (an HTML 400 page with CSRF on, the JSON 401 without it)."""
+    before the upload code -- an HTML 400 page with CSRF on, the JSON 401 without it, or, when the
+    account's credential changed elsewhere, the session guard's redirect to the login page."""
     catalogue = _seed_student_catalogue()
     path = workspace["files"] / "certificado.jpeg"
     path.write_bytes(_phone_photo())
@@ -279,7 +281,13 @@ def test_a_session_that_ended_while_the_form_was_open_is_told_as_such(workspace,
             main.app.config["WTF_CSRF_ENABLED"] = csrf
             _open(session, "/aluno/nova-requisicao")
             _choose(session, catalogue["group"], catalogue["with_docs"]["id"])
-            session.call("Network.clearBrowserCookies")  # signed out elsewhere, or the session ended
+            if ending == "cookie":
+                session.call("Network.clearBrowserCookies")  # signed out elsewhere, or the session ended
+            else:  # a password reset or first access elsewhere: the stamped auth version is stale
+                with main.app.app_context():
+                    conn = main.get_db_connection()
+                    conn.execute("UPDATE usuario_credenciais SET auth_version = auth_version + 1")
+                    conn.commit()
             session.set_files("#comprovantes_files", path)
             failed = _settle(session, 1)
             _assert_failed(failed, failed["rows"][0], SESSION, retry=False)
@@ -287,7 +295,7 @@ def test_a_session_that_ended_while_the_form_was_open_is_told_as_such(workspace,
             assert session.tus == [] and not store.objects
             with main.app.app_context():  # refused before the upload code: no intent exists
                 assert main.get_db_connection().execute("SELECT count(*) FROM storage_upload_intents").fetchone()[0] == 0
-            _shot(session, f"aluno-sessao-encerrada-{'csrf' if csrf else '401'}-1440")
+            _shot(session, f"aluno-sessao-encerrada-{ending}-{'csrf' if csrf else '401'}-1440")
         finally:
             main.app.config["WTF_CSRF_ENABLED"] = original
             session.close()

@@ -383,8 +383,6 @@ a.file-list-name:hover{ color:var(--accent-blue); text-decoration:underline; }
   display:flex;
   align-items:baseline;
   gap:8px;
-  padding-block:0;
-  white-space:nowrap;
   color:var(--text-primary);
 }
 .file-list-filename{

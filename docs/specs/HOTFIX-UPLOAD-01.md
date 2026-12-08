@@ -40,7 +40,9 @@ data change; no PROD action by the executor; the content-validation guarantees a
 - Comprovante forms: `templates/aluno_nova_requisicao.html`, `templates/aluno_requisicao_detalhe.html`,
   `templates/admin_requisicoes.html` (modal; its upload feedback is hidden with the upload row).
 - Measured decode cost (`detect_supported_mime`, full decode): 12 MP +48 MiB / 0.16 s; 24 MP +92 MiB /
-  0.26 s; 50 MP +192 MiB / 0.5 s. The hosted function has 2 GB and a 60 s limit.
+  0.26 s; 50 MP baseline RGB +192 MiB / 0.5 s; worst case at the cap (R2 review): progressive RGB +334 MiB
+  / 0.42 s, progressive CMYK +573 MiB / 1.28 s. The hosted function has 2 GB and a 60 s limit: one
+  worst-case verification fits; two or three concurrent ones in one instance approach the limit (§15).
 
 ## 3. Target design
 
@@ -79,6 +81,8 @@ Open decisions: none.
 
 - Allowed: `app/file_validation.py`, `static/js/direct-upload.js`, `static/css/components/form.css`,
   `static/css/components/auth-alert.css` (comment only), the three templates of §2,
+  `templates/base.html` / `templates/base_aluno.html` (`static_asset_version` only, so browsers fetch
+  the new client),
   `docs/design-system/README.md` (A3 scope line), tests, this SPEC, `docs/specs/README.md`,
   `PROJECT_STATE.md`.
 - Protected: routes, RBAC, CSRF, schema, storage owners, intent state machine, message catalogue.
@@ -147,6 +151,9 @@ synthetic storage host). GF1 deployment: owner gate, not executed by this phase.
 - Two PDF comprovantes rejected `MALFORMED_FILE` repeatedly (2026-10-30, 11-28). Their bytes are
   personal data and were not read. A protected PDF is refused by design ("protegido"); whether a
   restriction-only (empty user password) PDF should pass is a product decision for the owner.
+- Memory headroom: a worst-case 50 MP progressive CMYK JPEG decodes at about +573 MiB; concurrent
+  verifications in one function instance share its 2 GB. Not observed; a future bound could serialize
+  or scale-decode verification.
 - Why the reporting student's session ended is unknown (Vercel Hobby keeps one hour of logs; one
   request retained). A sign-out, a password reset / first access elsewhere (auth version bump) or the
   8 h "Lembrar-me" expiry all end it. Reloading after a new sign-in loses the typed fields; a form that
@@ -171,5 +178,14 @@ synthetic storage host). GF1 deployment: owner gate, not executed by this phase.
   cleared after the page loaded: the HTML 400; CSRF off: the JSON 401); negative control: the
   production client fails it and the failure test with a persistent "Aguarde". The 8 MP cap (§2) is a
   second, independent production defect and stays fixed.
+- A2 (2026-12-08, R2 review FAIL M1; non-material: completes A1 in the same file) -- A credential
+  changed elsewhere (password reset, first access) leaves a valid CSRF token, so the session guard
+  (`app/session_auth.py`) answers 302 to /login; `fetch` follows it and the client saw a 200 page and
+  offered a retry. A redirected non-JSON answer is now a session refusal too. Evidence:
+  `test_a_session_that_ended_while_the_form_was_open_is_told_as_such[credential-changed-302]` (RED on
+  the A1 client: retry offered). Review N1-N4 handled: scope line (§6), worst-case memory (§2, §15),
+  two dead CSS declarations removed, the relaxed `clipped` guard limited to the comprovante surfaces'
+  long filename. Not re-tested: focus staying on retry after a retry fails again at once -- every
+  synchronous failure is now final, so no retry is offered there.
 
 ## 17. Closure
