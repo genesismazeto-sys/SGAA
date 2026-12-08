@@ -1,0 +1,150 @@
+# SPEC HOTFIX-UPLOAD-01 — Student attachment upload failure
+
+Status: FROZEN 2026-12-08
+Charter: "HOTFIX: Student attachment upload failure" (owner, 2026-12-08, URGENT, active production
+incident). Restore reliable comprovante uploads; terminate a failed upload's pending state; extend the
+accepted ADMIN-FILES-01 A3 failure feedback to the comprovante forms. Local/DEV verification;
+sanitized read-only PROD diagnostics; FF push to the development branch; isolated governed release
+candidate prepared; PROD promotion HOLD.
+Risk tier: R2 (charter floor). No binding R3 trigger: no authorization, RBAC, route, CSRF, schema or
+data change; no PROD action by the executor; the content-validation guarantees are kept (§8).
+
+## 1. Outcome
+
+- A student attaches an ordinary phone photo (JPEG, 12-50 MP, within the documented 16 MiB) as a
+  comprovante and it is verified and submitted with the request; PDF and PNG keep working.
+- A failed upload ends its pending state: its row reads "Não enviado", the reason is the DS danger
+  alert, and "Aguarde" shows only while a file is being prepared, sent or verified.
+- Retry is offered only where it can help; remove is always offered; the form's other fields and the
+  already verified attachments are kept.
+
+## 2. Current facts (at `f4a226e`, PROD `1119770`)
+
+- PROD (aggregate read of `storage_upload_intents`, no row, name or content read): every comprovante
+  JPEG of 1 MiB or more was rejected `MALFORMED_FILE` (5 intents, 4 distinct files, 2026-12-03/04);
+  every JPEG under 1 MiB was verified (21); PNG and PDF up to 4 MiB were verified. Separately, 7 PDF
+  rejections are 2 distinct files retried (2026-10-30 / 11-28) -- not this defect (§15).
+- `app/file_validation.py` `MAX_IMAGE_PIXELS = 8_000_000` (since 2026-09-06): `_valid_image` returns
+  False above 8 MP, so `detect_supported_mime` returns None and
+  `app/storage/request_documents.py::_verify_stored_object` rejects `MALFORMED_FILE` -- a final 422.
+  A 4032 x 3024 (12.2 MP) camera JPEG is refused; 3264 x 2448 (8.0 MP) passes (reproduced locally).
+  The cap is not documented to users; the documented constraint is PDF / PNG / JPEG up to 16 MiB.
+- `static/js/direct-upload.js::refresh`: without the opt-in `[data-direct-upload-error]` alert
+  (only Admin → Arquivos has it, ADMIN-FILES-01 A3), a failed entry counts as unresolved, so
+  "Aguarde a conclusão do envio dos comprovantes." stays under the failed row.
+- `direct-upload.js::start`: `sha256()` calls `file.arrayBuffer()` synchronously; a synchronous
+  throw escapes the promise chain and leaves the row "preparing" forever.
+- Comprovante forms: `templates/aluno_nova_requisicao.html`, `templates/aluno_requisicao_detalhe.html`,
+  `templates/admin_requisicoes.html` (modal; its upload feedback is hidden with the upload row).
+- Measured decode cost (`detect_supported_mime`, full decode): 12 MP +48 MiB / 0.16 s; 24 MP +92 MiB /
+  0.26 s; 50 MP +192 MiB / 0.5 s. The hosted function has 2 GB and a 60 s limit.
+
+## 3. Target design
+
+- `app/file_validation.py` (owner of the validated-file primitives): `MAX_IMAGE_PIXELS` 50 MP and
+  `MAX_DECODED_IMAGE_BYTES` raised so that a 4-band image at the cap passes the existing
+  `pixels × bands × 2` bound. Unchanged: signature check, Pillow format check, the bomb warning as
+  an error, `verify()` then a full `load()`, the edge limit, the 16 MiB byte limit.
+- `static/js/direct-upload.js`: the A3 presentation for every form (row = filename + state word;
+  reason in the form's alert when present; "Aguarde" only while an entry is in flight; retry only for
+  a non-final failure). The in-row message branch it replaces is deleted. Hashing starts inside the
+  promise chain, so every exception ends in a failure state.
+- The three comprovante forms carry the A3 alert (`components/auth_alert.html` `auth_feedback`) after
+  their status line and link `components/auth-alert.css`. In the Requisições modal the alert follows
+  the upload row's visibility.
+- `static/css/components/form.css`: the obsolete in-row failure-message rule goes; the A3 rules
+  become the only row presentation.
+
+## 4. Decisions
+
+- D1 — 50 MP covers every mainstream phone camera at default and full-resolution modes (48/50 MP)
+  with bounded memory; 108/200 MP modes produce files normally above the 16 MiB limit. Rejected:
+  Pillow's default (89 MP, ~270 MiB decode), reduced-scale JPEG decoding (changes the decode guarantee).
+- D2 — The A3 contract (accepted by the owner 2026-12-03) is reused as is; no new wording, colour or
+  component. Charter-decided.
+- D3 — Final refusals keep the existing server messages; no new rejection code (no catalogue change).
+
+Open decisions: none.
+
+## 5. Phase invariants
+
+- Bytes are never trusted by name or browser type; only Pillow / pypdf proof verifies a file.
+- A comprovante remains PDF / PNG / JPEG at every layer; the 16 MiB limit is unchanged.
+- The submit stays blocked while any selected file is unresolved (in flight or failed and not removed).
+
+## 6. Scope
+
+- Allowed: `app/file_validation.py`, `static/js/direct-upload.js`, `static/css/components/form.css`,
+  `static/css/components/auth-alert.css` (comment only), the three templates of §2,
+  `docs/design-system/README.md` (A3 scope line), tests, this SPEC, `docs/specs/README.md`,
+  `PROJECT_STATE.md`.
+- Protected: routes, RBAC, CSRF, schema, storage owners, intent state machine, message catalogue.
+- Out of scope: academic progress, redesign, backup tooling, the PDF rejections (§15).
+
+## 7. Data & schema
+
+No schema change. Rejected intents stay rejected (terminal); the student re-selects the file. No data
+migration, no PROD write.
+
+## 8. Security & RBAC
+
+No route or RBAC change. The image decode bound widens from 8 to 50 MP; decompression bombs are still
+refused before allocation (Pillow warning as error, edge and pixel caps), and a full decode still
+proves the content. Worst-case memory per verification is measured (§2).
+
+## 9. Compatibility / rollout
+
+Code-only release on schema v20 under a GF1 (owner authorization; PROMOTION HOLD). Rollback: forward
+fix only after C13 (PROJECT_STATE).
+
+## 10. External boundaries / environment permissions
+
+PROD: sanitized aggregate SELECTs only (done, §2). DEV: none needed (the browser lane uses the
+synthetic storage host). GF1 deployment: owner gate, not executed by this phase.
+
+## 11. Evidence plan
+
+- T1: validator accepts 12 / 24 / 50 MP JPEG and a 12 MP PNG; refuses above the cap before decoding;
+  negative control: the 8 MP constant refuses the 12 MP photo. Finalize of a 12 MP JPEG intent
+  verifies.
+- E-UI (real Chromium, synthetic storage host): student new request -- 12 MP JPEG verified and the
+  request submitted with it; storage failure → "Não enviado" + alert + no "Aguarde" → retry →
+  verified; final refusal (malformed JPEG) → no retry, remove, submit; fields and the verified
+  attachment kept. Detail page and admin modal: failure feedback. Negative control: the previous client
+  keeps "Aguarde" after a failure.
+- T2/T3: upload UI, storage S3-A/S3-B, comprovante validation, A3 browser and DS alert suites.
+- T4: catalogue / DS guards touching the changed templates and CSS.
+- T5: none expected (§5.1: no trigger -- narrow validator constant plus one client domain). The GF1
+  candidate is DELTA-QUALIFIED against the ADMIN-FILES-01 T5 `71b5896` chain.
+- Review: R2 independent fresh-context review on the local commits before push.
+
+## 12. Slices
+
+| # | Goal | Paths | Exit evidence | Status |
+|---|---|---|---|---|
+| 1 | Phone-photo JPEG verified; failure ends pending state on comprovante forms | §6 | §11 | |
+| 2 | Close: record, release candidate prepared (outside the repository) | governance | §11 | |
+
+## 13. Acceptance criteria
+
+- AC1 — A 12 MP JPEG comprovante is verified and submitted in the browser; 24 / 50 MP pass the validator.
+- AC2 — After any failure, no "Aguarde"; the DS danger alert gives the reason; the row reads "Não enviado".
+- AC3 — Retry recovers a transient failure; a final refusal offers remove only; fields and verified
+  attachments are kept and the request submits.
+- AC4 — Existing validation guarantees hold (bomb, malformed, mismatched type, size, unsupported).
+- AC5 — `docs/ENGINEERING_STANDARDS.md` self-audit (§13) passes.
+
+## 14. Phase-specific hard stops
+
+- Any PROD write, configuration change or deployment (owner gate).
+
+## 15. Deferred / known non-blockers
+
+- Two PDF comprovantes rejected `MALFORMED_FILE` repeatedly (2026-10-30, 11-28). Their bytes are
+  personal data and were not read. A protected PDF is refused by design ("protegido"); whether a
+  restriction-only (empty user password) PDF should pass is a product decision for the owner.
+- An image above 50 MP is still told "vazio, protegido ou malformado" (no dedicated message, D3).
+
+## 16. Amendments
+
+## 17. Closure
