@@ -11,6 +11,9 @@ data change; no PROD action by the executor; the content-validation guarantees a
 
 ## 1. Outcome
 
+- A session that ended while the form was open is told as such ("A sessão expirou ou a página ficou
+  desatualizada. Recarregue a página e, se preciso, entre novamente."), with no useless retry and no
+  wait -- the failure the owner reported (A1).
 - A student attaches an ordinary phone photo (JPEG, 12-50 MP, within the documented 16 MiB) as a
   comprovante and it is verified and submitted with the request; PDF and PNG keep working.
 - A failed upload ends its pending state: its row reads "Não enviado", the reason is the DS danger
@@ -128,6 +131,7 @@ synthetic storage host). GF1 deployment: owner gate, not executed by this phase.
 ## 13. Acceptance criteria
 
 - AC1 — A 12 MP JPEG comprovante is verified and submitted in the browser; 24 / 50 MP pass the validator.
+- AC2a — A session that ended while the form was open is told as such, final, no wait (A1).
 - AC2 — After any failure, no "Aguarde"; the DS danger alert gives the reason; the row reads "Não enviado".
 - AC3 — Retry recovers a transient failure; a final refusal offers remove only; fields and verified
   attachments are kept and the request submits.
@@ -143,8 +147,29 @@ synthetic storage host). GF1 deployment: owner gate, not executed by this phase.
 - Two PDF comprovantes rejected `MALFORMED_FILE` repeatedly (2026-10-30, 11-28). Their bytes are
   personal data and were not read. A protected PDF is refused by design ("protegido"); whether a
   restriction-only (empty user password) PDF should pass is a product decision for the owner.
+- Why the reporting student's session ended is unknown (Vercel Hobby keeps one hour of logs; one
+  request retained). A sign-out, a password reset / first access elsewhere (auth version bump) or the
+  8 h "Lembrar-me" expiry all end it. Reloading after a new sign-in loses the typed fields; a form that
+  survives a lost session would be a separate change.
 - An image above 50 MP is still told "vazio, protegido ou malformado" (no dedicated message, D3).
 
 ## 16. Amendments
+
+- A1 (2026-12-08, owner screenshot of the reported failure; non-material: same scope, same files) --
+  The reported message, "certificado.jpeg — Não foi possível preparar o envio." with "Aguarde" under
+  it, is the client's fallback at ISSUE, not a verification refusal. PROD request log (read-only, the
+  one retained hour; identity, referrer and agent redacted): `POST /storage/upload-intents` 400 at
+  2026-12-08T17:30:59Z on `dpl_88HN…`, `CSRFError: The CSRF session token is missing.`, empty session
+  (no user id), page `/aluno/nova_requisicao`, Chrome on Windows. The session had ended while the
+  form was open; CSRF refused before the view with an HTML page; `postJson` read it as `{}`, so the
+  row showed the generic text, offered a retry that cannot succeed and the form kept "Aguarde". Why
+  the session ended (sign-out or credential change in another tab, expiry) is not determinable from
+  the retained evidence (§15). Fix in `static/js/direct-upload.js`: a 401, or a 400 / 403 answered
+  with a page instead of JSON, at issue or finalize is a session refusal -- final, with the message
+  above; a JSON 403 (expired form, foreign target) is final too. Evidence:
+  `test_a_session_that_ended_while_the_form_was_open_is_told_as_such` (CSRF on as in PROD, cookies
+  cleared after the page loaded: the HTML 400; CSRF off: the JSON 401); negative control: the
+  production client fails it and the failure test with a persistent "Aguarde". The 8 MP cap (§2) is a
+  second, independent production defect and stays fixed.
 
 ## 17. Closure

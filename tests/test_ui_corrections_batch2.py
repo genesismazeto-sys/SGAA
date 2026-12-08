@@ -141,6 +141,7 @@ ROWS = """JSON.stringify(Array.from(document.querySelectorAll('[data-direct-uplo
     wordColor: word ? getComputedStyle(word).color : null,
     alert: alert && !alert.hidden ? alert.textContent.trim() : null,
     clipped: name.scrollWidth > name.clientWidth + 1,
+    ellipsis: getComputedStyle(name).textOverflow === 'ellipsis' && getComputedStyle(name).whiteSpace === 'nowrap',
     lines: new Set(Array.from(range.getClientRects()).map(x => Math.round(x.top))).size,
     nameColor: getComputedStyle(name).color,
     overflow: li.scrollWidth > li.clientWidth + 1,
@@ -192,7 +193,8 @@ def _assert_rows_fit(rows, final=()):
     """``final``: names whose refusal is final where the form has the separate alert (no retry there)."""
     for row in rows:
         assert row["kids"] == ["lucide", "file-list-name", "file-list-actions"], row
-        assert not row["overflow"] and not row["clipped"], row
+        # A long filename may be cut only by its ellipsis (A3: the reason is the alert's, never the row's).
+        assert not row["overflow"] and (not row["clipped"] or row["ellipsis"]), row
         shown = [b for b in row["buttons"] if b["shown"]]
         # Icon-only 24px controls, inside the row and centred on it, no text spilling out.
         assert all(b["w"] == 24 and b["h"] == 24 and b["inside"] and b["centred"] and b["icon"] and b["text"] == ""
@@ -220,24 +222,23 @@ def test_upload_rows_fit_their_controls_and_show_errors_on_every_surface(env, pi
             expected = [LONG_FILE, "bad.txt", "a.pdf"]
         session.pump(0.4)
         rows = json.loads(session.evaluate(ROWS))
-        assert [row["name"].split(" — ")[0] for row in rows] == expected
-        # ADMIN-FILES-01 A3: in Admin -> Arquivos an unsupported format is a final refusal (no retry).
-        _assert_rows_fit(rows, final=("bad.txt",) if surface == "admin_arquivos" else ())
+        assert [row["name"] for row in rows] == expected
+        # A3 (ADMIN-FILES-01; HOTFIX-UPLOAD-01 on the comprovante forms): an unsupported format is a final
+        # refusal (no retry); the row keeps the bare filename and a danger state word; the reason is the alert.
+        _assert_rows_fit(rows, final=("bad.txt",))
         errors = [row for row in rows if row["state"] == "error"]
+        assert errors and all(row["word"] == "Não enviado" and row["wordColor"] == "rgb(185, 28, 28)"
+                              for row in errors), errors
         if surface == "admin_arquivos":
-            # ADMIN-FILES-01: its own (wider) set; A3: the reason is the danger alert, the row keeps the
-            # bare filename and a danger state word.
-            assert errors and all(row["name"] == "bad.txt" and row["word"] == "Não enviado"
-                                  and row["wordColor"] == "rgb(185, 28, 28)" for row in errors), errors
+            # ADMIN-FILES-01: its own (wider) set.
             assert errors[0]["alert"] == "Envie um arquivo PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS ou ODP."
         else:
-            assert errors and all(row["nameColor"] == "rgb(185, 28, 28)" for row in errors)  # --danger-text
-            assert "Envie somente arquivos PDF, PNG ou JPEG." in next(
-                r["name"] for r in rows if r["name"].startswith("bad.txt"))
-        if surface != "admin_arquivos":
-            assert rows[0]["name"].endswith("Falha de rede ao preparar o envio.") and rows[0]["lines"] >= 2, rows[0]
+            # The first pick's network failure and the refused format, in row order, in the one alert.
+            assert rows[0]["state"] == "error" and rows[0]["name"] == LONG_FILE, rows[0]
+            assert errors[0]["alert"] == ("Falha de rede ao preparar o envio. "
+                                          "Envie somente arquivos PDF, PNG ou JPEG."), errors[0]
         for row in rows:
-            name = row["name"].split(" — ")[0]
+            name = row["name"]
             labels = {b["label"]: b["tip"] for b in row["buttons"]}
             assert labels[f"{remove_label} {name}"] == remove_label
             assert labels[f"Tentar novamente {name}"] == "Tentar novamente"
@@ -251,15 +252,14 @@ def test_upload_row_keyboard_retry_and_removal_keep_focus_in_the_list(env, picks
     session, selector, _label = _open_surface(env, "student_new", 1440)
     try:
         session.evaluate(FAIL_ONCE)
-        _pick(session, selector, [picks / "a.pdf"])          # network failure -> error
-        _pick(session, selector, [picks / "bad.txt"])        # invalid type -> error
+        _pick(session, selector, [picks / "a.pdf"])          # network failure -> error, retry offered
+        _pick(session, selector, [picks / "bad.txt"])        # invalid type -> final refusal, remove only (A3)
         session.evaluate(f"document.querySelector({json.dumps(selector)}).focus(); true")
         order = []
-        for _ in range(4):
+        for _ in range(3):
             _tab(session)
             order.append(_active(session))
-        assert order == ["Tentar novamente a.pdf", "Remover comprovante a.pdf",
-                         "Tentar novamente bad.txt", "Remover comprovante bad.txt"]
+        assert order == ["Tentar novamente a.pdf", "Remover comprovante a.pdf", "Remover comprovante bad.txt"]
         # The DS tooltip names the action on keyboard focus.
         session.evaluate("document.querySelector('[aria-label=\"Tentar novamente a.pdf\"]').focus(); true")
         session.pump(0.2)
@@ -270,10 +270,8 @@ def test_upload_row_keyboard_retry_and_removal_keep_focus_in_the_list(env, picks
         rows = json.loads(session.evaluate(ROWS))
         assert rows[0]["state"] != "error" and not rows[0]["buttons"][0]["shown"]
         assert _active(session) == "Remover comprovante a.pdf"
-        # A retry that fails again keeps focus on Tentar novamente.
-        session.evaluate("document.querySelector('[aria-label=\"Tentar novamente bad.txt\"]').focus(); true")
-        _enter(session)
-        assert _active(session) == "Tentar novamente bad.txt"
+        # (A retry that failed again at once was only possible after a refused format, which A3 makes
+        # final: no retry is offered for it.)
         # Removal moves focus to the row that took its place, then back to the upload control.
         session.evaluate("document.querySelector('[aria-label=\"Remover comprovante a.pdf\"]').focus(); true")
         _enter(session)

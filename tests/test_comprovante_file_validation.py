@@ -9,6 +9,7 @@ from PIL import Image
 from werkzeug.datastructures import FileStorage
 
 import app.comprovante_file_validation as file_validation
+import app.file_validation as file_validation_owner
 from app.comprovantes import ComprovanteError, prepare_comprovante_batch
 from tests.test_comprovantes_google_drive import JPEG, PDF, PNG, _png_chunk
 
@@ -126,3 +127,47 @@ def test_exact_prior_amplification_fixture_has_reported_shape_and_scale():
         assert image.size == (1, 5_000_000)
     assert 9_000 < len(AMPLIFICATION_PNG) < 11_000
     assert 9_000_000 < 2 * 5_000_000 < 11_000_000
+
+
+def _photo(width: int, height: int, fmt: str = "JPEG") -> bytes:
+    """A synthetic camera-sized image (flat colour: tiny file, full pixel count to decode)."""
+    buffer = BytesIO()
+    Image.new("RGB", (width, height), (120, 130, 140)).save(buffer, fmt)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("dimensions", "fmt", "mime"),
+    [
+        ((4032, 3024), "JPEG", "image/jpeg"),  # 12 MP: the default of most phone cameras
+        ((3024, 4032), "JPEG", "image/jpeg"),  # the same photo taken upright
+        ((6000, 4000), "JPEG", "image/jpeg"),  # 24 MP
+        ((8160, 6120), "JPEG", "image/jpeg"),  # 50 MP sensor at full resolution
+        ((4032, 3024), "PNG", "image/png"),
+    ],
+    ids=["12mp-jpeg", "12mp-jpeg-portrait", "24mp-jpeg", "50mp-jpeg", "12mp-png"],
+)
+def test_a_phone_photo_is_a_valid_comprovante(dimensions, fmt, mime):
+    content = _photo(*dimensions, fmt=fmt)
+    assert file_validation.detect_supported_mime(content) == mime
+    item = prepare_comprovante_batch([_file(content, "foto." + fmt.lower())], batch_key="photo")
+    assert item[0].mime_type == mime
+
+
+def test_the_previous_eight_megapixel_cap_refused_an_ordinary_phone_photo(monkeypatch):
+    """Negative control: the production defect -- a 12 MP JPEG read as malformed under the 8 MP cap."""
+    content = _photo(4032, 3024)
+    monkeypatch.setattr(file_validation_owner, "MAX_IMAGE_PIXELS", 8_000_000)
+    monkeypatch.setattr(file_validation_owner, "MAX_DECODED_IMAGE_BYTES", 64 * 1024 * 1024)
+    assert file_validation.detect_supported_mime(content) is None
+
+
+def test_an_image_above_the_pixel_cap_is_refused_before_its_pixels_are_decoded(monkeypatch):
+    width, height = 8_000, 7_000  # 56 MP: within the edge limit, above the pixel cap
+    assert width * height > file_validation.MAX_IMAGE_PIXELS
+    assert max(width, height) <= file_validation.MAX_IMAGE_DIMENSION
+    content = _amplification_png(width, height)
+    decode_calls = []
+    monkeypatch.setattr(Image.Image, "load", lambda self, *a, **k: decode_calls.append(self.size))
+    assert file_validation.detect_supported_mime(content) is None
+    assert decode_calls == []

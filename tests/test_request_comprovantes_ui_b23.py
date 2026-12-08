@@ -435,7 +435,7 @@ DIRECT_STATE = """JSON.stringify((() => {
   return {
     enabled: !input.disabled,
     named: input.hasAttribute('name'),
-    listed: Array.from(form.querySelectorAll('[data-direct-upload-list] li > .file-list-name')).map(s => s.textContent.split(' — ')[0]),
+    listed: Array.from(form.querySelectorAll('[data-direct-upload-list] li .file-list-filename')).map(s => s.textContent),
     submitDisabled: Array.from(form.querySelectorAll('button[type="submit"]')).every(b => b.disabled),
     intents: Array.from(form.querySelectorAll('input[name="comprovantes_intent_ids"]')).map(i => i.value),
   };

@@ -194,7 +194,11 @@ def test_a_docx_is_still_refused_as_a_comprovante(workspace):
         session.wait_for("document.querySelector('[data-direct-upload-list] li')?.dataset.state === 'error'",
                          timeout=20)
         text = session.evaluate("document.querySelector('[data-direct-upload-list] li').innerText")
-        assert "Envie somente arquivos PDF, PNG ou JPEG." in text, text
+        alert = session.evaluate("document.querySelector('form[data-direct-upload] [data-direct-upload-error]')"
+                                 ".innerText.trim()")
+        # HOTFIX-UPLOAD-01: the comprovante forms tell it like Novo Arquivo (A3).
+        assert text.split("\n") == ["comprovante.docx", "Não enviado"], text
+        assert alert == "Envie somente arquivos PDF, PNG ou JPEG.", alert
         assert session.tus == [] and not store.objects
 
     with _storage() as store:

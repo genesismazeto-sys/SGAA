@@ -1,10 +1,12 @@
 {% from 'components/pagination.html' import paginate with context %}
 {% from 'components/rejection_decision_dialog.html' import rejection_decision_dialog %}
 {% import 'components/card_list.html' as cl %}
+{% from 'components/auth_alert.html' import auth_feedback %}
 {% extends "base.html" %}
 {% block title %}Requisições{% endblock %}
 
 {% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/auth-alert.css', v=static_asset_version) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/modal.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/list-cards.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/actions-float.css') }}">
@@ -1636,6 +1638,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
               Hidden together with the row outside Criar/Editar. -#}
           <ul class="file-list" data-direct-upload-list data-upload-feedback aria-label="Comprovantes em envio" aria-live="polite"></ul>
           <p class="form-note" data-direct-upload-status data-upload-feedback role="status"></p>
+          {#- A failed upload says why in the DS danger alert, apart from its row (direct-upload.js fills it). -#}
+          <div class="direct-upload-alert" data-direct-upload-error hidden>{{ auth_feedback('') }}</div>
           <noscript><p class="form-note" role="alert">Para anexar comprovantes é necessário habilitar o JavaScript: os arquivos são enviados diretamente ao armazenamento seguro. Sem JavaScript, a requisição só pode ser enviada sem comprovantes.</p></noscript>
 
           <div id="m_comprovantes_container"></div>
@@ -1725,6 +1729,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
   }
   /* View mode: remove bulky footer gap and add subtle bottom padding under form */
   #req-modal[data-mode="view"] .modal-footer{ display:none; }
+  /* The upload failure alert leaves with the upload row outside Criar/Editar (its own hidden is the failure's). */
+  #m_upload_row[hidden] ~ .direct-upload-alert{ display:none; }
   #req-modal[data-mode="view"] .form-cards-narrow{ padding-bottom: 72px; }
   /* F-5B: canonical modal form width. Substituted in place, not relocated:
      this block is injected at runtime and lands last in the cascade, so an

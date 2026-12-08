@@ -15,7 +15,10 @@
  *      (POST /storage/upload-intents/<id>/finalize);
  *   6. keeps the verified intent id in a hidden comprovantes_intent_ids field.
  * The form can only be submitted once every selected file is verified or
- * removed.  No key of any kind lives here: the only credentials are the
+ * removed.  A row names its file and a short state word; a failure's reason is
+ * the form's DS danger alert ([data-direct-upload-error], built from
+ * components/auth_alert.html), and "Aguarde" shows only while a file is on its
+ * way -- a failed upload is not something to wait for.  No key of any kind lives here: the only credentials are the
  * short-lived signed upload token and the public publishable apikey the
  * server returns per file.  No Authorization header is ever sent.
  *
@@ -51,6 +54,8 @@
     admin_arquivo: 'Envie um arquivo PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS ou ODP.'
   };
   var MAX_FILE_BYTES = 16 * 1024 * 1024;
+  var SESSION_MESSAGE = 'A sessão expirou ou a página ficou desatualizada. '
+    + 'Recarregue a página e, se preciso, entre novamente.';
 
   function newSlot() {
     var bytes = new Uint8Array(16);
@@ -84,10 +89,19 @@
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(body || {})
     }).then(function (response) {
-      return response.json().catch(function () { return {}; }).then(function (payload) {
-        return { status: response.status, body: payload || {} };
+      return response.json().then(function (payload) {
+        return { status: response.status, body: payload || {}, json: true };
+      }, function () {
+        return { status: response.status, body: {}, json: false };
       });
     });
+  }
+
+  // The request never reached the upload code: the session is gone or the page
+  // is stale (CSRF refuses with a page, not JSON), or the server asks for a new
+  // login.  Retrying from this page cannot help; reloading it can.
+  function sessionRefused(result) {
+    return result.status === 401 || (!result.json && (result.status === 400 || result.status === 403));
   }
 
   function formAttr(form, name, fallback) {
@@ -146,9 +160,6 @@
     this.input = form.querySelector('input[type="file"][data-direct-upload-input]');
     this.list = form.querySelector('[data-direct-upload-list]');
     this.status = form.querySelector('[data-direct-upload-status]');
-    // Opt-in by markup (Admin -> Arquivos): a failure is told by the DS danger
-    // alert (components/auth_alert.html) under the list, apart from the row,
-    // which keeps the filename and a short state word.
     this.errorBox = form.querySelector('[data-direct-upload-error]');
     this.errorText = this.errorBox ? this.errorBox.querySelector('p') : null;
     this.entries = [];
@@ -208,7 +219,10 @@
     if (entry.file.size > MAX_FILE_BYTES) return this.fail(entry, 'O arquivo excede o limite de 16 MiB.', true);
     entry.state = 'hashing';
     this.refresh();
-    sha256(entry.file).then(function (digest) {
+    // Hashing starts inside the chain: any exception (an older browser without
+    // Blob.arrayBuffer, an unreadable file) ends as a failure, never as a row
+    // left preparing for ever.
+    Promise.resolve().then(function () { return sha256(entry.file); }).then(function (digest) {
       var body = {
         purpose: self.purpose,
         submission_id: self.submissionId(),
@@ -227,10 +241,11 @@
         entry.intentId = result.body.intent_id;
         return self.finalize(entry);
       }
+      if (sessionRefused(result)) return self.fail(entry, SESSION_MESSAGE, true);
       if (result.status !== 201 || !result.body.intent_id || !result.body.apikey) {
-        // A refused request (400 / 413 / 422) is final for this file; anything else may pass on retry.
+        // A refused request (400 / 403 / 413 / 422) is final for this file; anything else may pass on retry.
         return self.fail(entry, result.body.message || 'Não foi possível preparar o envio.',
-          [400, 413, 422].indexOf(result.status) >= 0);
+          [400, 403, 413, 422].indexOf(result.status) >= 0);
       }
       entry.intentId = result.body.intent_id;
       return self.upload(entry, result.body, mime);
@@ -276,6 +291,7 @@
     entry.state = 'verifying';
     this.refresh();
     return postJson(ISSUE_URL + '/' + encodeURIComponent(entry.intentId) + '/finalize').then(function (result) {
+      if (sessionRefused(result)) return self.fail(entry, SESSION_MESSAGE, true);
       if (result.status === 200 && result.body.state === 'verified') {
         entry.state = 'verified';
         self.refresh();
@@ -375,17 +391,13 @@
       }
     });
     var failed = this.entries.filter(function (entry) { return entry.state === 'error'; });
-    var separate = !!(this.errorBox && this.errorText);
     if (this.status) {
-      // With a separate error alert, "Aguarde" is said only while a file is
-      // still on its way: a failed upload is not something to wait for.
-      var waiting = separate ? blocked && this.entries.some(function (entry) { return entry.state !== 'error'; })
-        : blocked;
+      var waiting = this.entries.some(function (entry) { return entry.state !== 'error' && entry.state !== 'verified'; });
       this.status.textContent = !waiting ? ''
         : (this.purpose === 'admin_arquivo' ? 'Aguarde a conclusão do envio do arquivo.'
           : 'Aguarde a conclusão do envio dos comprovantes.');
     }
-    if (separate) {
+    if (this.errorBox && this.errorText) {
       // Every failure carries its reason (fail() is always given one).
       var message = failed.map(function (entry) { return entry.message || ''; }).join(' ');
       if (this.errorText.textContent !== message) this.errorText.textContent = message;
@@ -406,20 +418,17 @@
         entry.node.className = 'file-list-item';
         entry.node.setAttribute('data-direct-upload-item', '');
         entry.node.appendChild(icon('file-text'));
+        // The filename and its state are two texts; the reason of a failure
+        // is the alert's, never appended to the name.
         entry.label = document.createElement('span');
-        entry.label.className = 'file-list-name';
-        if (separate) {
-          // The filename and its state are two texts; the reason of a failure
-          // is the alert's, never appended to the name.
-          entry.label.className += ' file-list-name--state';
-          entry.filename = document.createElement('span');
-          entry.filename.className = 'file-list-filename';
-          entry.filename.textContent = entry.file.name;
-          entry.stateLabel = document.createElement('span');
-          entry.stateLabel.className = 'file-list-state';
-          entry.label.appendChild(entry.filename);
-          entry.label.appendChild(entry.stateLabel);
-        }
+        entry.label.className = 'file-list-name file-list-name--state';
+        entry.filename = document.createElement('span');
+        entry.filename.className = 'file-list-filename';
+        entry.filename.textContent = entry.file.name;
+        entry.stateLabel = document.createElement('span');
+        entry.stateLabel.className = 'file-list-state';
+        entry.label.appendChild(entry.filename);
+        entry.label.appendChild(entry.stateLabel);
         entry.node.appendChild(entry.label);
         var actions = document.createElement('span');
         actions.className = 'file-list-actions';
@@ -433,25 +442,15 @@
         entry.node.appendChild(actions);
         self.list.appendChild(entry.node);
       }
-      if (separate) {
-        var word = 'Preparando…';
-        if (entry.state === 'uploading') word = 'Enviando… ' + (entry.progress || 0) + '%';
-        else if (entry.state === 'verifying') word = 'Verificando…';
-        else if (entry.state === 'verified') word = 'Enviado';
-        else if (entry.state === 'error') word = 'Não enviado';
-        entry.stateLabel.textContent = word;
-      } else {
-        var text = entry.file.name;
-        if (entry.state === 'uploading') text += ' — ' + (entry.progress || 0) + '%';
-        else if (entry.state === 'hashing' || entry.state === 'pending') text += ' — preparando';
-        else if (entry.state === 'verifying') text += ' — verificando';
-        else if (entry.state === 'verified') text += ' — pronto';
-        else if (entry.state === 'error') text += ' — ' + (entry.message || 'erro');
-        entry.label.textContent = text;
-      }
+      var word = 'Preparando…';
+      if (entry.state === 'uploading') word = 'Enviando… ' + (entry.progress || 0) + '%';
+      else if (entry.state === 'verifying') word = 'Verificando…';
+      else if (entry.state === 'verified') word = 'Enviado';
+      else if (entry.state === 'error') word = 'Não enviado';
+      entry.stateLabel.textContent = word;
       entry.node.setAttribute('data-state', entry.state);
-      // With the separate alert, retry is offered only where it can help (not for a final refusal).
-      entry.retryButton.hidden = entry.state !== 'error' || (separate && entry.final);
+      // Retry is offered only where it can help (not after a final refusal).
+      entry.retryButton.hidden = entry.state !== 'error' || entry.final;
     });
   };
 

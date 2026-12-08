@@ -386,6 +386,24 @@ def test_A_student_create_with_documents_never_consults_google(env, monkeypatch,
     _assert_canonical(env, request["id"], 2)
 
 
+def test_a_student_phone_photo_is_verified_and_attached(env):
+    """A 12 MP camera JPEG (the PROD incident of 2026-12-03/04: refused MALFORMED_FILE) is a comprovante."""
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (4032, 3024), (200, 190, 180)).save(buffer, "JPEG", quality=90)
+    photo = buffer.getvalue()
+    _as_student(env)
+    submission = _submission(env)
+    intent_id = _upload(env, submission, SLOTS[0], photo, "IMG_0001.jpg", "image/jpeg")
+    assert _intent(intent_id)["state"] == "verified"
+    response = _submit_create(env, "S3A phone photo", submission, [intent_id])
+    assert response is not None and response.status_code == 302
+    [request] = _requests_named("S3A phone photo")
+    _assert_canonical(env, request["id"], 1)
+    assert [row["mime_type"] for row in _attachments(request["id"])] == ["image/jpeg"]
+
+
 def test_B_student_edit_adds_canonical_document_without_google(env, monkeypatch):
     _google_state(env, "no_account", monkeypatch)
     request_id = _no_file_request(env, "S3A edit")

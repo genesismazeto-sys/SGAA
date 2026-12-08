@@ -372,23 +372,14 @@ a.file-list-name:hover{ color:var(--accent-blue); text-decoration:underline; }
 .file-list-action:focus-visible{ outline:2px solid var(--focus-ring-color); outline-offset:1px; }
 .file-list-remove .lucide,
 .file-list-action .lucide{ width:14px; height:14px; }
-/* A failed upload says why in the row: its message wraps instead of being
-   cut off by the ellipsis, and the row takes the danger family. */
-.file-list-item[data-state="error"]{ border-color:var(--danger-border); }
-.file-list-item[data-state="error"] .file-list-name{
-  padding-block:4px;
-  white-space:normal;
-  overflow-wrap:anywhere;
-  color:var(--danger-text);
-}
-/* Separate failure feedback (opt-in: a [data-direct-upload-error] alert in the
-   form, Admin -> Arquivos). The row names the file and its state in two texts
-   -- the filename keeps the primary colour and its ellipsis in every state;
-   the state word is secondary, danger when the upload failed -- and the reason
-   of a failure is the DS danger alert (components/auth_alert.html), the next
+/* Direct-upload rows (static/js/direct-upload.js): a failed upload takes the
+   danger border. The row names the file and its state in two texts -- the
+   filename keeps the primary colour and its ellipsis in every state; the state
+   word is secondary, danger when the upload failed -- and the reason of a
+   failure is the form's DS danger alert (components/auth_alert.html), the next
    item of the form grid, pulled up under the list like the status line. */
-.file-list-name.file-list-name--state,
-.file-list-item[data-state="error"] .file-list-name.file-list-name--state{
+.file-list-item[data-state="error"]{ border-color:var(--danger-border); }
+.file-list-name.file-list-name--state{
   display:flex;
   align-items:baseline;
   gap:8px;

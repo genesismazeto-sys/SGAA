@@ -1,4 +1,8 @@
 {% extends "base_aluno.html" %}
+{% from 'components/auth_alert.html' import auth_feedback %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/auth-alert.css', v=static_asset_version) }}">
+{% endblock %}
 {% block title %}Requisição #{{ r.id }}{% endblock %}
 {% block content %}
 <h1 class="main-title">Requisição #{{ r.id }}</h1>
@@ -74,6 +78,8 @@
           <ul class="file-list" id="comprovantes-list" aria-label="Comprovantes selecionados" hidden></ul>
           <ul class="file-list" data-direct-upload-list aria-label="Comprovantes em envio" aria-live="polite"></ul>
   <p class="form-note" data-direct-upload-status role="status"></p>
+  {#- A failed upload says why in the DS danger alert, apart from its row (direct-upload.js fills it). -#}
+  <div class="direct-upload-alert" data-direct-upload-error hidden>{{ auth_feedback('') }}</div>
   <noscript><p class="form-note" role="alert">Para anexar comprovantes é necessário habilitar o JavaScript: os arquivos são enviados diretamente ao armazenamento seguro. Sem JavaScript, a requisição só pode ser enviada sem comprovantes.</p></noscript>
         </div>
         <label>

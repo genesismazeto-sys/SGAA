@@ -13,9 +13,12 @@ MIME_BY_EXTENSION = {
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
 }
-MAX_IMAGE_PIXELS = 8_000_000
+#: A phone photo up to 50 MP (the 48 / 50 MP sensors at full resolution)
+#: still decodes; a larger image is refused before its pixels are allocated.
+#: The decoded-bytes bound admits a four-band image at that size.
+MAX_IMAGE_PIXELS = 50_000_000
 MAX_IMAGE_DIMENSION = 20_000
-MAX_DECODED_IMAGE_BYTES = 64 * 1024 * 1024
+MAX_DECODED_IMAGE_BYTES = 2 * 4 * MAX_IMAGE_PIXELS
 
 
 def _image_within_limits(image: Image.Image) -> bool:
