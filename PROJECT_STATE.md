@@ -229,17 +229,28 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   migration, drill or test was repeated. Authenticated smoke (`SMOKE_V20.md`): pending. Record:
   `D:\SGAA_CUTOVER\gf1_v20_prep\` (`execution.log`, `final-report.json`, README "RECOVERY" and
   "CONTINUATION" sections).
-- HOTFIX-UPLOAD-01 (`docs/specs/HOTFIX-UPLOAD-01.md`, R2, URGENT, CLOSED 2026-12-08 on the development
-  branch, `4d51b0b`; NOT DEPLOYED, promotion HOLD): two production defects in student comprovante uploads.
+- HOTFIX-UPLOAD-01 (`docs/specs/HOTFIX-UPLOAD-01.md`, R2, URGENT, CLOSED 2026-12-08, `4d51b0b`; IN
+  PRODUCTION since GF1-6, 2026-12-08): two production defects in student comprovante uploads.
   (1) A session that ended while the form was open: CSRF refused the upload intent with an HTML 400 page
   (PROD log 2026-12-08T17:30:59Z), and the client showed "Não foi possível preparar o envio." with a useless
   retry and a lasting "Aguarde"; a 401, a non-JSON 400 / 403 or a redirected page is now a final session
   refusal with an actionable message. (2) `app/file_validation.py` capped images at 8 MP, so every phone
   photo was refused as malformed; the cap is 50 MP (all other checks unchanged). The ADMIN-FILES-01 A3
-  failure feedback now serves the three comprovante forms. R2 review FAIL -> recheck PASS. Release
-  candidate `D:\SGAA_CUTOVER\gf1_4d51b0b` (code-only, schema v20, tree `d52fc1f7…`, code `710811de…`);
-  its read-only preflight stopped on the daily task's 2026-12-07 exit code (generation seq 314 was
-  recorded) -- rerun the preflight after a clean daily run. Production keeps both defects until GF1.
+  failure feedback now serves the three comprovante forms. R2 review FAIL -> recheck PASS.
+- GF1-6 (2026-12-08 17:53-17:55 local; 2026-12-08T20:54-20:55Z; owner-authorized in chat,
+  COMMITTED): published `4d51b0b` (HOTFIX-UPLOAD-01). (owner authorization in chat, reference
+  `owner-gf1-hotfix-upload-2026-12-08`): deployment `dpl_7wLu8yGe5r6TYeSfvp7rApDD4Hjq` (code `710811de…`,
+  deploy tree `d52fc1f7…`) promoted 2026-12-08T20:55:26Z; code-only, PROD schema v20 unchanged (identity
+  VERIFIED, contract `4de40017…`, catalog `46b6355b…`), no migration; hosted_smoke PASS; public proof
+  VERIFIED with this release's static features (the served `direct-upload.js` is the commit's bytes);
+  backup seq 315 VERIFIED (no additional generation needed); ledger seq 316 grant, 317-318 deployment,
+  319-320 authorize-code COMMITTED, 321-322 promotion COMMITTED, 322 entries, chain OK, head `58fd8df7…`,
+  cadence exception not breached (C14 window intact).
+  Before it, the first preflight refused DAILY_TASK_NOT_OPERATIONAL: the 2026-12-07 daily run recorded
+  its generation (seq 314, re-verified) but the task was stopped by its stop-on-battery setting when AC
+  was unplugged at 20:51 (0x8007042B; the wrapper outlived its generation by ~39 min, cause not
+  determined); the owner ran the task on demand (seq 315, 0x0). Authenticated smoke pending. Record:
+  `D:\SGAA_CUTOVER\gf1_4d51b0b\`.
 - SMOKE-AUTH-01 (2026-11-21 23:37 local; 2026-11-22T02:37Z; operational verification,
   PARTIALLY VERIFIED): the pending authenticated checks of `SMOKE_502B14F` / `SMOKE_227EC51` /
   `SMOKE_107F63E` / `SMOKE_V19` were consolidated into one nonduplicated checklist
@@ -255,16 +266,16 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
 - Web runtime: Vercel Hobby project `sgaa` (`https://sgaa.vercel.app`), Supabase Free PROD
   `sgaa-prod` (`uckadhcwfknklmdktuyi`) holding the migrated data, canonical storage bucket and the
   Google Drive mirror (proven at C11). Every PROD action follows the runbook and the ledger.
-- Code in production: `111977083d1675ce8102bd27c0c8c22d8fda2028`, deployment
-  `dpl_88HNizUF7oD2frjvjXJdVjHZUyvi` (served code identity
-  `88cd6e931ce1e7f20aba33c3fa3828e3141a09a9e7dca1278e9844313cba0b82`, verified at the public
-  address), schema v20, published by GF1-V20 on 2026-12-04 (promotion 11:43:57Z).
-  Previous deployment: `e314a24` / `dpl_GjjzRoghWwFqq8ProdLV9SsNsQRi` (code `bb9eee85…`),
+- Code in production: `4d51b0b537919b2a4594421de093e7c00f65f521`, deployment
+  `dpl_7wLu8yGe5r6TYeSfvp7rApDD4Hjq` (served code identity
+  `710811dee359d51ba7e015be2062cdaca3202540e574b0a702de22379a233c54`, verified at the public
+  address), schema v20, published by GF1-6 on 2026-12-08 (promotion 20:55:26Z).
+  Previous deployment: `1119770` / `dpl_88HNizUF7oD2frjvjXJdVjHZUyvi` (code `88cd6e93…`),
   superseded; after C13 it is never re-promoted (forward fix only). The Vercel project has no Git
   connection: pushes deploy nothing; every deployment is `tools/deploy_audit.py deploy` under a GF1.
-- Cutover ledger (outside the repository): at the close of GF1-V20 (2026-12-04T11:44:13Z) it was
-  verified at C13, 310 entries, chain OK, head
-  `85b696f0b04b864faea0623f03e6c68f6a6518495b7d6ad17568401c5b324b6c`, no unresolved operation and
+- Cutover ledger (outside the repository): at the close of GF1-6 (2026-12-08T20:55:37Z) it was
+  verified at C13, 322 entries, chain OK, head
+  `58fd8df79fdb115986243eefff5e3ceacc1070648d60fe731a00d761142e8363`, no unresolved operation and
   no write barrier; cadence exception not breached, clean since 2026-12-01T13:01:14Z (C14
   qualifying window intact). Each later daily generation appends an entry, so the current head is
   `cutover_ledger status`, not this line.
@@ -377,6 +388,10 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   row (filename + state word); "Aguarde" only while a file is on its way. Owner visual acceptance
   of A3 PASS and GF1-V20 authorization GRANTED 2026-12-03 for `1119770`; published by GF1-V20 with
   the v19 -> v20 upgrade (Release history). Authenticated smoke pending.
+- HOTFIX-UPLOAD-01 (`docs/specs/HOTFIX-UPLOAD-01.md`, R2), in PROD since GF1-6 (2026-12-08): comprovante
+  images up to 50 MP; a session lost while a form was open is told as such (no retry, no lasting
+  "Aguarde"); the A3 failure feedback on Nova Requisição, the request detail and the admin Requisições
+  modal. Authenticated smoke pending.
 - UI-B50 (`docs/specs/UI-B50.md`, R1, CLOSED 2026-12-01), in PROD since GF1-V20 (2026-12-04):
   Detalhes da turma draws a compact meter behind Total AAC / Total AE against the effective Matrix
   requirement (NA when it is 0; the number alone when unknown); new DS component inline progress

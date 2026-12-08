@@ -1,6 +1,6 @@
 # SPEC HOTFIX-UPLOAD-01 — Student attachment upload failure
 
-Status: CLOSED 2026-12-08: development branch (`4d51b0b`), not deployed; release candidate prepared, PRODUCTION HOLD
+Status: CLOSED 2026-12-08; IN PRODUCTION 2026-12-08 (GF1-6, `4d51b0b`, dpl_7wLu8yGe5r6TYeSfvp7rApDD4Hjq, schema v20)
 Charter: "HOTFIX: Student attachment upload failure" (owner, 2026-12-08, URGENT, active production
 incident). Restore reliable comprovante uploads; terminate a failed upload's pending state; extend the
 accepted ADMIN-FILES-01 A3 failure feedback to the comprovante forms. Local/DEV verification;
@@ -223,6 +223,19 @@ invalidators: none (no schema, dependency, route, RBAC, CSRF or fixture change; 
   -PENDING grant guard). Read-only preflight 2026-12-08 stopped `DAILY_TASK_NOT_OPERATIONAL`: the
   2026-12-07 daily run recorded its generation (seq 314) but its process ended before the RESULT line
   (task result 0x8007042B); outside this charter (backup tooling), the gate was not bypassed.
+- 2026-12-08: the preflight's daily-task refusal was reconciled read-only (seq 314 VERIFIED; the 12-07 task
+  was stopped by its stop-on-battery setting after its generation was recorded); the owner ran the task on
+  demand (seq 315 VERIFIED, result 0x0) and the preflight passed (PREFLIGHT_OK 17:07, zero writes).
+- 2026-12-08: PRODUCTION CLOSURE. GF1-6 COMMITTED 2026-12-08 (owner authorization in chat, reference
+  `owner-gf1-hotfix-upload-2026-12-08`): deployment `dpl_7wLu8yGe5r6TYeSfvp7rApDD4Hjq` (code `710811de…`,
+  deploy tree `d52fc1f7…`) promoted 2026-12-08T20:55:26Z; code-only, PROD schema v20 unchanged (identity
+  VERIFIED, contract `4de40017…`, catalog `46b6355b…`), no migration; hosted_smoke PASS; public proof
+  VERIFIED with this release's static features (the served `direct-upload.js` is the commit's bytes);
+  backup seq 315 VERIFIED (no additional generation needed); ledger seq 316 grant, 317-318 deployment,
+  319-320 authorize-code COMMITTED, 321-322 promotion COMMITTED, 322 entries, chain OK, head `58fd8df7…`,
+  cadence exception not breached (C14 window intact).
+  Record: `D:\SGAA_CUTOVER\gf1_4d51b0b\` (`execution.log`, `final-report.json`, README). Pending:
+  authenticated smoke of a comprovante upload in production and the owner's check with the student.
 - Residuals for the owner: why the reporting student's session ended (§15); the form's typed fields are
   lost on the reload a lost session needs; long filenames ellipsize in comprovante rows (A3 contract);
   the two repeatedly refused PDFs (protected-PDF policy, §15); memory headroom at the 50 MP worst case.
