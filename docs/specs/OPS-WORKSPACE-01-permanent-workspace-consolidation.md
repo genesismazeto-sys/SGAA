@@ -1,6 +1,6 @@
 # SPEC OPS-WORKSPACE-01 - Permanent SGAA workspace consolidation
 
-Status: FROZEN 2026-12-11; R3 acknowledgement and owner gates pending; migration not started.
+Status: FROZEN 2026-12-11; acknowledged by IAsup 2026-12-11 with amendments A1-A6; implementation authorized; owner gates pending.
 Charter: "PHASE CHARTER - SGAA Permanent Workspace Consolidation. Consolidate all SGAA-related local
 infrastructure under `D:\Projetos\SGAA`, with the Git repository at `repo\`, and organize non-sensitive
 reference/archive material under `D:\OneDrive\Programação\Informações específicas - apps\SGAA`. Includes
@@ -311,7 +311,9 @@ No route, RBAC or CSRF change. The security-sensitive work is containment:
 
 - Move the OneDrive Google OAuth client secret, `PASSSB.txt` and `pgpass.conf` to
   `ops\secrets\reference` with restrictive ACL, or to the owner's password manager; remove them from
-  OneDrive. No rotation is performed.
+  OneDrive. No rotation is performed. Removing a file from the synced folder does not establish its
+  removal from cloud version history, recycle bins or provider backups; the migration report records
+  that residual exposure and the owner decision it requires.
 - Move the OneDrive SQLite sets to `restricted\legacy-db-backups`; hash before removing the cloud copy.
 - Move incident logs to `restricted\incident-logs`; do not print, commit or cloud-sync them.
 - Apply ACLs to `ops\secrets`, `ops\backup`, `restricted` and `ops\evidence` so they do not inherit broad
@@ -399,10 +401,12 @@ No route, RBAC or CSRF change. The security-sensitive work is containment:
   or test infrastructure change. Collection is reconciled for the added test.
 - **E-PG1/E-PG2/E-UI/E-LIVE.** Not applicable; no database/UI/provider behavior. `pg_dump --version`,
   `pg_restore --version` and the governed generation are operational checks, not new DB semantics.
-- **R3 review.** IAsup selects a different-model-family reviewer. The packet contains this frozen SPEC,
-  the migration mapping, the diff, the value-free evidence index and the open questions: ledger identity,
-  stale-ledger prevention, cadence, custody, secrets, Git history and rollback. The R3 review precedes
-  G2. Reference organization may use R1/R2 review; it is not on the R3 critical path.
+- **R3 review.** IAsup selects GPT-6.2 (High reasoning, independent context). The packet contains this
+  frozen SPEC and amendments, the migration mapping, the diff, the value-free evidence index and the open
+  questions: security containment, cloud-history exposure, ledger identity, stale-ledger prevention,
+  cadence, custody, secrets, Git history and rollback. The R3 PASS must cover both security containment
+  and operational cutover before G1 and G2 respectively. Reference organization may use R1/R2 review; it
+  is not on the R3 critical path.
 - Evidence pointers live outside the repository (`ops\tmp` or the operator evidence directory); no dumps
   in the SPEC or commits.
 
@@ -434,13 +438,18 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
   chain OK, leaves no unresolved operation and preserves the three-primary/three-off-platform sets.
 - AC6 - `git fsck --full` exits 0; six worktrees exist at the new paths; branches/remotes/tags are
   unchanged; local HEAD == origin == `ls-remote` after FF push.
-- AC7 - The ledger is byte-identical to its pre-move manifest; no stale ledger or registry was restored;
-  the authoritative ledger is the moved one.
+- AC7 - The ledger is byte-identical to its pre-move manifest immediately after relocation and before
+  the first new ledger entry; subsequent verification proves the original ledger prefix is preserved and
+  the append-only chain advanced correctly; no stale ledger or registry was restored.
 - AC8 - `WORKSPACE.md`, `docs/WORKSPACE_LAYOUT.md` and `tools/check_workspace_layout.ps1` exist; the
   layout check passes on the final tree and fails on a fake `D:\SGAA_*` root and on a runtime artifact in
-  `repo`.
+  `repo`; it treats the historical database custody destination and other binding retention locations as
+  approved exceptions, never as violations.
 - AC9 - `docs/ENGINEERING_STANDARDS.md` self-audit passes; no application code, route, RBAC, schema,
   deployment descriptor or production setting changed.
+- AC10 - The migration report records residual cloud exposure (version history, recycle bins, provider
+  backups) for every sensitive object removed from OneDrive and the owner decision it requires; no purge
+  or credential rotation was performed without separate authorization.
 
 ## 14. Phase-specific hard stops
 
@@ -457,7 +466,7 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
 ## 15. Deferred / known non-blockers
 
 - C14/MP-4 disposal of `preserved`, `frozen`, `prepared`, `baseline`, `protected-pgdata`,
-  `gf1_4087eaf` and core C14/MP-4 evidence.
+  `gf1_4087eaf` and core C14/MP-4 evidence. G4 is outside this phase and is not a closure prerequisite.
 - Final archive of C14/MP-4 evidence and legacy DB retention decisions.
 - Credential rotation (not authorized).
 - `AUDITORIA` to OneDrive if the owner clears sensitivity; otherwise local restricted/encrypted external.
@@ -467,7 +476,23 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
 
 ## 16. Amendments
 
-None at freeze.
+- A1 2026-12-11 - AC7 clarified: byte identity applies immediately after relocation and before the first
+  new ledger entry; later verification must prove the original prefix and valid append-only advancement.
+  Material: no; it removes an ambiguity in the acceptance evidence.
+- A2 2026-12-11 - Removing sensitive material from OneDrive does not establish removal from cloud version
+  history, recycle bins or provider backups. The report records residual exposure and the owner decision
+  it requires; no unauthorized purge or credential rotation. Material: no; it bounds what containment can
+  claim and adds a reporting obligation.
+- A3 2026-12-11 - The cross-family R3 review covers security containment and operational cutover, before
+  the corresponding gated actions. Material: no; it places the existing review before both gates.
+- A4 2026-12-11 - G4 (post-C14/MP-4 disposal/archive) is outside this phase and is not a closure
+  prerequisite. Material: no; it confirms the charter exclusion.
+- A5 2026-12-11 - Layout enforcement must respect the historical database custody destination and other
+  binding retention contracts; those locations are approved exceptions, not layout violations. Material:
+  no; it prevents a guard from contradicting an existing retention contract.
+- A6 2026-12-11 - Historical artifacts inside the migrated roots that are not individually rowed in
+  section 3.3 are placed under the nearest mapped evidence/restricted category; content and retention are
+  unchanged. Material: no; it avoids an incomplete path table becoming a migration blocker.
 
 ## 17. Closure
 
