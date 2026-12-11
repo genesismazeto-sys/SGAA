@@ -1,6 +1,8 @@
 # SPEC OPS-WORKSPACE-01 - Permanent SGAA workspace consolidation
 
-Status: FROZEN 2026-12-11; acknowledged with amendments A1-A17; M1-M7 corrected; integrated rehearsal PASS 22/22; targeted R3 re-review pending; owner gates pending.
+Status: ABANDONED 2026-12-11.
+Reason: owner suspended the R3 operational migration; the phase became disproportionate to directory consolidation.
+Disposition: no revision 4; operational paths remain unchanged; only non-sensitive reference/archive organization continues.
 Charter: "PHASE CHARTER - SGAA Permanent Workspace Consolidation. Consolidate all SGAA-related local
 infrastructure under `D:\Projetos\SGAA`, with the Git repository at `repo\`, and organize non-sensitive
 reference/archive material under `D:\OneDrive\Programação\Informações específicas - apps\SGAA`. Includes
