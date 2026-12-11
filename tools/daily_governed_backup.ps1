@@ -31,6 +31,11 @@ $PgBin      = Join-Path $Root 'ops\pg\pg17\bin'
 $Secrets    = Join-Path $Root 'ops\secrets\prod'
 $Tmp        = Join-Path $Root 'ops\tmp'
 $NoPasswordFile = Join-Path $Root 'ops\secrets\no-password-file'
+$MigrationLock = Join-Path $Root 'ops\migration.lock'
+if (Test-Path -LiteralPath $MigrationLock) {
+    Write-Host 'REFUSED: workspace migration is in progress'
+    exit 1
+}
 $DbFile     = Join-Path $Secrets 'prod_db_password.dpapi'
 $KeyFile    = Join-Path $Secrets 'prod_storage_key.dpapi'
 $DriveFiles = @{ TOKEN_ENCRYPTION_KEY = (Join-Path $Secrets 'prod_token_encryption_key.dpapi');

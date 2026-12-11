@@ -22,10 +22,19 @@ param(
 $ErrorActionPreference = 'Stop'
 $violations = New-Object System.Collections.Generic.List[string]
 
+if (-not (Test-Path -LiteralPath $Root)) {
+    $violations.Add("local root missing: $Root")
+}
+if (-not (Test-Path -LiteralPath $RepoRoot)) {
+    $violations.Add("repository root missing: $RepoRoot")
+}
+
 # 1. No SGAA* directories directly under the local root.
-Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match '^SGAA' } |
-    ForEach-Object { $violations.Add("scattered SGAA root: $($_.FullName)") }
+if (Test-Path -LiteralPath $Root) {
+    Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^SGAA' } |
+        ForEach-Object { $violations.Add("scattered SGAA root: $($_.FullName)") }
+}
 
 # 2. Runtime directories must not live inside the Git repository.
 foreach ($name in @('ops', 'secrets', 'evidence', 'worktrees', 'tmp', '.venv', 'venv')) {
@@ -56,7 +65,11 @@ if (-not $PSBoundParameters.ContainsKey('OneDriveRoot') -or [string]::IsNullOrWh
         }
     }
 }
-if (-not [string]::IsNullOrWhiteSpace($OneDriveRoot) -and (Test-Path -LiteralPath $OneDriveRoot)) {
+if ([string]::IsNullOrWhiteSpace($OneDriveRoot) -or -not (Test-Path -LiteralPath $OneDriveRoot)) {
+    $violations.Add("OneDrive SGAA root missing or unresolved: $OneDriveRoot")
+} elseif (-not (Get-Item -LiteralPath $OneDriveRoot -Force).PSIsContainer) {
+    $violations.Add("OneDrive SGAA root is not a directory: $OneDriveRoot")
+} else {
     $forbidden = '(?i)(^\.env|\.db$|\.db-wal$|\.db-shm$|\.dump$|\.dpapi$|^pgpass|^PASSSB|client_secret)'
     Get-ChildItem -LiteralPath $OneDriveRoot -Recurse -Force -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match $forbidden } |

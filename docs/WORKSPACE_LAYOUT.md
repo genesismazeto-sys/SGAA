@@ -107,6 +107,23 @@ D:\OneDrive\Programação\Informações específicas - apps\SGAA\
   approved exception to the local-root convention and is not modified by layout
   work.
 
+## Migration controls (M1-M6)
+
+- `check_workspace_layout.ps1` fails closed on a missing local, repository or
+  OneDrive root.
+- `verify_archive_contents.py` verifies SHA-256 manifests and nested ZIPs; an
+  unverifiable or encrypted archive blocks containment.
+- `verify_custody_acl.ps1` must pass before a sensitive source is removed; broad
+  or inherited ACEs fail.
+- The pre-move recovery snapshot covers the ledger, both registries and the
+  latest complete generation; the moved ledger remains authoritative.
+- `ops\migration.lock` is exclusive; the wrapper refuses while it exists, and the
+  relocation window is bounded to 90 minutes with a rollback checkpoint.
+- Worktrees move whole, including ignored/untracked material; `git worktree
+  repair` failure aborts/rolls back rather than re-adding an incomplete worktree.
+- `workspace_migration_plan.py` enforces non-overlapping rules and per-file
+  SHA-256 verification before source cleanup.
+
 ## Migration status
 
 `OPS-WORKSPACE-01` is the R3 migration contract. C14 remains open until

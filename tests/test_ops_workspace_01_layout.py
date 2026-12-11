@@ -51,6 +51,8 @@ def test_wrapper_has_no_absolute_windows_paths() -> None:
     assert "ops\\backup\\offplatform" in text
     assert "$env:TEMP = $Tmp" in text
     assert "$env:PGPASSFILE = $NoPasswordFile" in text
+    assert "migration.lock" in text
+    assert "REFUSED: workspace migration is in progress" in text
     assert not re.search(r"[A-Za-z]:\\", text), "the installed wrapper must not embed a drive path"
 
 
@@ -78,6 +80,30 @@ def test_layout_guard_passes_a_clean_temp_layout(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "WORKSPACE_LAYOUT_OK" in result.stdout
+
+
+def test_layout_guard_rejects_missing_onedrive_root(tmp_path: Path) -> None:
+    root = tmp_path / "D"
+    repo = tmp_path / "repo"
+    root.mkdir()
+    repo.mkdir()
+
+    result = _run_guard(root, repo, tmp_path / "missing-OneDrive")
+
+    assert result.returncode == 1
+    assert "OneDrive SGAA root missing" in result.stdout
+
+
+def test_layout_guard_rejects_missing_repo_root(tmp_path: Path) -> None:
+    root = tmp_path / "D"
+    onedrive = tmp_path / "OneDrive"
+    root.mkdir()
+    onedrive.mkdir()
+
+    result = _run_guard(root, tmp_path / "missing-repo", onedrive)
+
+    assert result.returncode == 1
+    assert "repository root missing" in result.stdout
 
 
 def test_layout_guard_rejects_a_scattered_sgaa_root(tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
 # SPEC OPS-WORKSPACE-01 - Permanent SGAA workspace consolidation
 
-Status: FROZEN 2026-12-11; acknowledged by IAsup 2026-12-11 with amendments A1-A7; implementation authorized; owner gates pending.
+Status: FROZEN 2026-12-11; acknowledged with amendments A1-A15; M1-M6 corrected; targeted R3 re-review pending; owner gates pending.
 Charter: "PHASE CHARTER - SGAA Permanent Workspace Consolidation. Consolidate all SGAA-related local
 infrastructure under `D:\Projetos\SGAA`, with the Git repository at `repo\`, and organize non-sensitive
 reference/archive material under `D:\OneDrive\Programação\Informações específicas - apps\SGAA`. Includes
@@ -275,7 +275,12 @@ Global invariants: `docs/ENGINEERING_STANDARDS.md` and its guards (section 11).
   - `docs/WORKSPACE_LAYOUT.md` (new)
   - `tools/daily_governed_backup.ps1`
   - `tools/check_workspace_layout.ps1` (new)
+  - `tools/verify_archive_contents.py` (new)
+  - `tools/verify_custody_acl.ps1` (new)
+  - `tools/workspace_migration_plan.py` (new)
   - `tests/test_ops_workspace_01_layout.py` (new)
+  - `tests/test_ops_workspace_01_migration_controls.py` (new)
+  - `docs/ENGINEERING_STANDARDS.md` owner rows for the new operator tools
   - active operator docs that name old paths, at the points the migration changes them
   - local/OneDrive paths in the mapping above.
 - Protected:
@@ -431,13 +436,16 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
   manifest; nested archives and any Git history/bundle have been inspected and cleared; `AUDITORIA` is
   not in ordinary cloud unless sensitivity is explicitly cleared.
 - AC3 - `D:\` contains no `SGAA_*` directory after G3; `D:\Projetos\SGAA` contains the tree in section
-  3.1; `pg15` is either removed under G3 or recorded as the only blocker.
+  3.1; `pg15` is either removed under G3 or recorded as the only blocker. G3 is independent and does not
+  block G1/G2 or the other acceptance criteria.
 - AC4 - The scheduled task points to `ops\scripts\daily_governed_backup.ps1` with working directory
-  `ops\worktrees\gf1_v20`; the wrapper contains no absolute `D:\` paths; PG17 and the rebuilt venv work.
+  `ops\worktrees\gf1_v20`; the wrapper contains no absolute `D:\` paths and refuses while
+  `ops\migration.lock` exists; PG17 and the rebuilt venv work.
 - AC5 - One complete governed generation after cutover returns 0, appends one ledger generation, keeps
   chain OK, leaves no unresolved operation and preserves the three-primary/three-off-platform sets.
 - AC6 - `git fsck --full` exits 0; six worktrees exist at the new paths; branches/remotes/tags are
-  unchanged; local HEAD == origin == `ls-remote` after FF push.
+  unchanged; local HEAD == origin == `ls-remote` after FF push; ignored and untracked worktree material
+  is byte-present after the move and repair.
 - AC7 - The ledger is byte-identical to its pre-move manifest immediately after relocation and before
   the first new ledger entry; subsequent verification proves the original ledger prefix is preserved and
   the append-only chain advanced correctly; no stale ledger or registry was restored.
@@ -450,6 +458,25 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
 - AC10 - The migration report records residual cloud exposure (version history, recycle bins, provider
   backups) for every sensitive object removed from OneDrive and the owner decision it requires; no purge
   or credential rotation was performed without separate authorization.
+- AC11 - M1 fail-closed containment/archive verification: the layout guard fails on a missing/unreadable
+  local, repository or OneDrive root; the archive verifier rejects missing/mismatched manifests, forbidden
+  nested archive members and unverifiable/encrypted archives; no source is removed before the checks pass.
+- AC12 - M2 custody: the destination ACL is applied and `tools/verify_custody_acl.ps1` passes before any
+  sensitive source is removed; inherited or broad Users/Everyone/Authenticated-Users allow ACEs fail.
+- AC13 - M3 recovery: a pre-move snapshot of the authoritative ledger, both registries and the latest
+  complete generation is hashed and retained; a partial first generation preserves the authoritative moved
+  ledger and recoverable backup files; no general backup-subsystem redesign is introduced.
+- AC14 - M4 exclusive custody/window: `ops\migration.lock` is exclusively held; the wrapper refuses while
+  it exists; the migration has a bounded 90-minute recovery window and a rollback checkpoint before
+  cadence risk.
+- AC15 - M5 worktrees: ignored and untracked material is preserved by moving whole worktree directories;
+  `git worktree repair` success is required; a repair failure aborts and rolls back rather than re-adding
+  an incomplete worktree.
+- AC16 - M6 mapping: migration rules are non-overlapping; the planner rejects overlapping sources,
+  overlapping/duplicate targets and uncovered files; the verifier rejects missing, size-mismatched or
+  hash-mismatched targets; source cleanup occurs only after every row verifies.
+- AC17 - G3 independence: inability to remove `pg15` does not block G1/G2 or any AC other than the final
+  `D:\SGAA_*`-free state in AC3; it is recorded as the sole blocker.
 
 ## 14. Phase-specific hard stops
 
@@ -496,6 +523,46 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
 - A7 2026-12-11 - `docs/ENGINEERING_STANDARDS.md` section 2 names
   `tools/check_workspace_layout.ps1` as the workspace layout guard. Material: no; the guard is already
   required by AC8 and this records its canonical owner.
+- A8 2026-12-11 - M1: containment/archive verification is fail-closed. The layout guard fails when the
+  local, repository or OneDrive root is missing or unreadable; `tools/verify_archive_contents.py` verifies
+  manifests, rejects forbidden names in nested ZIPs, and refuses encrypted/unverifiable archives. No
+  OneDrive source is removed until destination custody, hash and archive checks pass. Material: no;
+  correction of the migration design.
+- A9 2026-12-11 - M2: the custody destination is created and ACL-verified with
+  `tools/verify_custody_acl.ps1` before any sensitive source is removed. Inherited ACEs or broad
+  Users/Everyone/Authenticated-Users allow ACEs fail. Hash equality is proven before and after the move.
+  Material: no; it strengthens the existing G1 order.
+- A10 2026-12-11 - M3: a pre-move recovery snapshot covers the authoritative ledger, both registries and
+  the latest complete generation. The partial-first-generation decision matrix keeps the moved ledger
+  authoritative and uses the snapshot only for pre-move backup/registry recovery; no general `ops_backup`
+  redesign is introduced. Material: no; migration-specific recovery only.
+- A11 2026-12-11 - M4: `ops\migration.lock` is held exclusively during relocation; the wrapper refuses
+  while it exists. The task is disabled and the migration has a bounded 90-minute recovery window with
+  checkpoints and rollback before cadence risk. Material: no; it enforces the existing cutover window.
+- A12 2026-12-11 - M5: worktrees move as whole directories, preserving ignored and untracked material;
+  `git worktree repair` must succeed. A repair failure aborts and rolls back; it never falls back to
+  re-adding a worktree without the non-versioned material. Material: no; it corrects the rollback design.
+- A13 2026-12-11 - M6: migration rules are non-overlapping leaf rules. `tools/workspace_migration_plan.py`
+  builds a per-file SHA-256 manifest and rejects overlapping sources, overlapping/duplicate targets and
+  uncovered files; its verifier rejects missing, size-mismatched or hash-mismatched targets. Source
+  cleanup occurs only after every row verifies. Material: no; it makes the mapping exhaustive.
+- A14 2026-12-11 - G3 is independent: inability to remove `pg15` does not block G1/G2 or any other AC; it
+  is recorded as the sole AC3 blocker. Material: no; it resolves the G3 wording inconsistency.
+- A15 2026-12-11 - `docs/ENGINEERING_STANDARDS.md` section 2 names
+  `tools/verify_archive_contents.py`, `tools/verify_custody_acl.ps1` and
+  `tools/workspace_migration_plan.py`. Material: no; it records the new operator-tool owners.
+
+### R3 correction disposition (M1-M6)
+
+| Finding | Correction | Evidence |
+|---|---|---|
+| M1 - fail-closed containment and archive verification | Guard requires existing local/repo/OneDrive roots; archive verifier checks manifests and nested ZIPs; source removal is conditional on all checks | AC11, layout/archive tests, guard precheck |
+| M2 - verified custody and effective access before sensitive source removal | Destination ACL applied and verified before move; broad/inherited ACEs fail | AC12, `verify_custody_acl.ps1`, ACL negative control |
+| M3 - recoverability across partial first-generation failure | Pre-move ledger/registry/latest-generation snapshot and decision matrix; no backup redesign | AC13, revised runbook, recovery evidence |
+| M4 - exclusive operational custody and bounded recovery window | `ops\migration.lock`, wrapper refusal, task disabled, 90-minute checkpoint/rollback | AC14, wrapper test, revised runbook |
+| M5 - complete Git worktree state including non-versioned material | Whole-directory move; `git worktree repair`; abort/rollback on failure; no re-add fallback | AC15, ignored-worktree move/repair test |
+| M6 - overlapping mappings and per-file custody | Non-overlapping rules; per-file planner/verifier; overlap/duplicate/coverage/hash negatives | AC16, planner/verifier tests |
+| G3 inconsistency | G3 independent; `pg15` may remain the sole AC3 blocker | AC17 |
 
 ## 17. Closure
 

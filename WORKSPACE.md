@@ -61,9 +61,27 @@ Run before landing a workspace-affecting change:
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\check_workspace_layout.ps1
 ```
 
-It fails on a `D:\SGAA_*` directory, a runtime directory inside `repo\`, or a
-sensitive file under the OneDrive SGAA root. It treats the historical custody
-destination as an approved exception.
+It fails closed on a missing local, repository or OneDrive root, a `D:\SGAA_*`
+directory, a runtime directory inside `repo\`, or a sensitive file under the
+OneDrive SGAA root. It treats the historical custody destination as an approved
+exception.
+
+Containment/archive verification:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify_custody_acl.ps1 -Path <custody-path>
+python tools\verify_archive_contents.py --root <archive-root> --manifest <SHA256SUMS> --require-complete
+```
+
+Non-overlapping migration plan and per-file custody proof:
+
+```powershell
+python tools\workspace_migration_plan.py plan --rules <rules.json> --output <manifest.csv> --coverage-root <source-root>
+python tools\workspace_migration_plan.py verify --manifest <manifest.csv> --require-source
+```
+
+While `ops\migration.lock` exists, the daily wrapper refuses to start; the lock
+is the exclusive operational-custody signal for a relocation window.
 
 ## Active phase
 
