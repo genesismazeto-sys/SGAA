@@ -185,6 +185,12 @@ def test_custody_acl_rejects_broad_users_allow(tmp_path: Path) -> None:
     assert "broad allow ACE" in result.stdout
 
 
+def test_pg_mapping_uses_the_pgsql_leaf_not_the_extract_parent() -> None:
+    text = (REPO_ROOT / "docs" / "WORKSPACE_LAYOUT.md").read_text(encoding="utf-8")
+    assert "`D:\\SGAA_PG\\pg17_extract\\pgsql` | `ops\\pg\\pg17`" in text
+    assert "| `D:\\SGAA_PG\\pg17_extract` | `ops\\pg\\pg17` |" not in text
+
+
 def test_worktree_move_repair_preserves_ignored_material(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

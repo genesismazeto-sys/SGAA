@@ -1,6 +1,6 @@
 # SPEC OPS-WORKSPACE-01 - Permanent SGAA workspace consolidation
 
-Status: FROZEN 2026-12-11; acknowledged with amendments A1-A15; M1-M6 corrected; targeted R3 re-review pending; owner gates pending.
+Status: FROZEN 2026-12-11; acknowledged with amendments A1-A17; M1-M7 corrected; integrated rehearsal PASS 22/22; targeted R3 re-review pending; owner gates pending.
 Charter: "PHASE CHARTER - SGAA Permanent Workspace Consolidation. Consolidate all SGAA-related local
 infrastructure under `D:\Projetos\SGAA`, with the Git repository at `repo\`, and organize non-sensitive
 reference/archive material under `D:\OneDrive\Programação\Informações específicas - apps\SGAA`. Includes
@@ -477,6 +477,10 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
   hash-mismatched targets; source cleanup occurs only after every row verifies.
 - AC17 - G3 independence: inability to remove `pg15` does not block G1/G2 or any AC other than the final
   `D:\SGAA_*`-free state in AC3; it is recorded as the sole blocker.
+- AC18 - M7 PostgreSQL path: the exact source leaf `D:\SGAA_PG\pg17_extract\pgsql` maps to
+  `ops\pg\pg17`; `pg_dump` and `pg_restore` resolve from `ops\pg\pg17\bin`, and a disposable PG17
+  dump/restore roundtrip succeeds after relocation. The `pg17_extract` parent is never the mapping
+  source.
 
 ## 14. Phase-specific hard stops
 
@@ -551,6 +555,19 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
 - A15 2026-12-11 - `docs/ENGINEERING_STANDARDS.md` section 2 names
   `tools/verify_archive_contents.py`, `tools/verify_custody_acl.ps1` and
   `tools/workspace_migration_plan.py`. Material: no; it records the new operator-tool owners.
+- A16 2026-12-11 - M7: the PostgreSQL mapping source is exactly
+  `D:\SGAA_PG\pg17_extract\pgsql`, never the `pg17_extract` parent. The target is `ops\pg\pg17`;
+  `pg_dump`/`pg_restore` must resolve from `ops\pg\pg17\bin`. A disposable PG17 dump/restore roundtrip
+  is required after relocation. The parent mapping would place the tools at
+  `ops\pg\pg17\pgsql\bin` and is forbidden. Material: no; correction of the exact path contract.
+- A17 2026-12-11 - Integrated migration rehearsal executed on disposable synthetic infrastructure:
+  22/22 checks passed, covering the actual path topology, fail-closed roots/archive inspection, custody
+  ACL before source removal, protected/ignored worktree material, registered-generation recovery after
+  partial rotation, ledger prefix/advance and stale-restore refusal, exclusive lock, and relocated PG17
+  dump/restore. Real components: guard, archive verifier, ACL verifier on synthetic paths, Git worktrees,
+  planner/verifier, relocated PG17. Synthetic-only boundaries: PROD connection, DPAPI, scheduled-task
+  principal and real-root ACL inheritance; those remain owner-gated. Material: no; it supplies the
+  direct resolution evidence the second FAIL required.
 
 ### R3 correction disposition (M1-M6)
 
@@ -562,6 +579,7 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
 | M4 - exclusive operational custody and bounded recovery window | `ops\migration.lock`, wrapper refusal, task disabled, 90-minute checkpoint/rollback | AC14, wrapper test, revised runbook |
 | M5 - complete Git worktree state including non-versioned material | Whole-directory move; `git worktree repair`; abort/rollback on failure; no re-add fallback | AC15, ignored-worktree move/repair test |
 | M6 - overlapping mappings and per-file custody | Non-overlapping rules; per-file planner/verifier; overlap/duplicate/coverage/hash negatives | AC16, planner/verifier tests |
+| M7 - PostgreSQL executable-resolution regression | Exact leaf `pg17_extract\pgsql` -> `ops\pg\pg17`; never the parent; binaries resolve at `ops\pg\pg17\bin`; real dump/restore roundtrip | AC18, integrated rehearsal, PG roundtrip evidence |
 | G3 inconsistency | G3 independent; `pg15` may remain the sole AC3 blocker | AC17 |
 
 ## 17. Closure
