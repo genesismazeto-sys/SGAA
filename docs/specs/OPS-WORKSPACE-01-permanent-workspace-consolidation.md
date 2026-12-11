@@ -569,7 +569,7 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
   principal and real-root ACL inheritance; those remain owner-gated. Material: no; it supplies the
   direct resolution evidence the second FAIL required.
 
-### R3 correction disposition (M1-M6)
+### R3 correction disposition (M1-M7)
 
 | Finding | Correction | Evidence |
 |---|---|---|
