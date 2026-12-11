@@ -1,0 +1,475 @@
+# SPEC OPS-WORKSPACE-01 - Permanent SGAA workspace consolidation
+
+Status: FROZEN 2026-12-11; R3 acknowledgement and owner gates pending; migration not started.
+Charter: "PHASE CHARTER - SGAA Permanent Workspace Consolidation. Consolidate all SGAA-related local
+infrastructure under `D:\Projetos\SGAA`, with the Git repository at `repo\`, and organize non-sensitive
+reference/archive material under `D:\OneDrive\Programação\Informações específicas - apps\SGAA`. Includes
+security containment of misplaced sensitive files, reference/archive consolidation, relocation of
+operational dependencies, repository and worktrees, and permanent workspace conventions. No unnecessary
+SGAA directories remain scattered across `D:\`; canonical versioned tools stay in the repository; runtime
+dependencies and operational artifacts stay outside it; cloud archives require verified non-sensitive
+content; relocation preserves ledger identity, backup cadence, custody, historical evidence, Git history
+and recovery capabilities; one authoritative ledger and backup registry survive the migration; old
+operational dependencies remain until the relocated environment proves a complete governed backup cycle;
+the permanent layout is documented and fragile dependencies on historical release directories are
+eliminated. Excludes application feature changes, production deployment, backup retention changes,
+credential rotation without owner authorization, and C14/MP-4 asset disposal. Risk floor R3. Publication:
+FF push of applicable versioned tools and canonical documentation to the development branch; PROD
+deployment HOLD."
+Risk tier: R3 (operational migration, security-sensitive containment, credential relocation, scheduled-task
+cutover). Independently bounded reference organization may use R1/R2 review; the phase tier remains R3.
+
+## 1. Outcome
+
+- One local SGAA root, `D:\Projetos\SGAA`, contains the Git repository, active operational dependencies,
+  active evidence and restricted local archives; no `D:\SGAA_*` directory remains.
+- One non-sensitive OneDrive root, `...\Informações específicas - apps\SGAA`, contains organized reference
+  material, manifests and historical archives; it contains no credentials, live databases, dumps, DPAPI
+  files, `.env`, `pgpass` or raw incident logs.
+- The scheduled governed backup runs from the consolidated root with the same cadence, the same ledger
+  identity and the same three-primary/three-off-platform generation posture.
+- The Git repository retains its history, branches, remotes and six expected worktrees; no commit is lost
+  and no force/rebase is used.
+- Misplaced credentials and legacy SQLite databases leave ordinary OneDrive synchronization; restricted
+  material is local ACL-controlled or encrypted external media.
+- `WORKSPACE.md`, `docs/WORKSPACE_LAYOUT.md` and `tools/check_workspace_layout.ps1` make the layout and its
+  boundaries explicit and detectable.
+- The operator can resume after the migration from the new paths using the same governed runbook; the old
+  layout is not required.
+
+## 2. Current facts
+
+Inventory reused from the completed 2026-12-11 audit and execution report; no re-audit is performed here.
+The eight local roots now total 2,143.76 MB.
+
+- Repository: `D:\Projetos\SGAA_clean_baseline`, 67.78 MB, branch `refactor/design-system-foundation`,
+  HEAD `0b9c8ff`, four untracked review dirs, six worktrees.
+- Active backups: `rolling` 138.37 MB, `rolling-off` 117.54 MB, `gf1-preserved` 84.36 MB,
+  baseline/frozen/prepared 2.60 MB; three primary + three off-platform generations.
+- Ledger/secrets/wrapper: `D:\SGAA_CUTOVER\ledger` (324 entries, C13, chain OK), five DPAPI files,
+  and a wrapper with 13 hardcoded `D:\` paths.
+- PG17 runtime: 134.63 MB, `pg_dump`/`pg_restore` 17.11. `pg15` 197.61 MB is ACL-blocked.
+- Active venv: 289.60 MB, Python 3.12.10, path-sensitive. TEMP root: 351.77 MB.
+- Review: 566.98 MB (core 79.75, archive 415.62, protected `pgdata` 71.62).
+- Worktrees: 118.83 MB: `gf1_v20`, `gf1_v20_rehearsal`, `a19`, `gp1_c04f163`, `gf1_4087eaf`.
+- Restricted: `AUDITORIA-STORAGE-20261129` 3,496.62 MB, 189,182 files, 285 DB-like files.
+- OneDrive: the SGAA target contains a Google OAuth client secret JSON, `PASSSB.txt`, `pgpass.conf`;
+  `SGAA_database_backups` has five SQLite sets plus a 109.86 MB venv; `SGAA_clean_baseline - Copia`
+  is 147.62 MB and not a valid Git repository; `SGAA_venv_backup_20260823` is 4.06 MB; two memory
+  notes live under `Gerenciamento de IAs\Memórias\SGAA`.
+
+Active task facts (read-only, 2026-12-11):
+
+- Task `\SGAA daily governed backup`, daily 20:00, last result 0; next run 2026-12-11 20:00.
+- Action: `D:\SGAA_CUTOVER\daily_governed_backup.ps1`; working directory `D:\SGAA_wt\gf1_v20`.
+- Interpreter: `D:\SGAA_venv\mp3_py312_b\Scripts\python.exe`.
+- PG bin: `D:\SGAA_PG\pg17_extract\pgsql\bin`; ledger: `D:\SGAA_CUTOVER\ledger`; secrets:
+  `D:\SGAA_CUTOVER\secrets`; TEMP: `D:\SGAA_tmp`.
+- Ledger: C13, 324 entries, chain OK, four historical breaches with none open, `clean_since`
+  `2026-12-01T13:01:14Z`; C14 window ends `2026-12-31T13:01:14Z`; MP-4 blocked.
+- Backup ledger entries and manifests contain no absolute path values; `cutover_ledger.py` and
+  `ops_backup.py` contain no hardcoded `D:\` paths. `daily_governed_backup.ps1` is the only hardcoded
+  path layer.
+- The active wrapper depends on `D:\SGAA_CUTOVER\gf1_4fc8222\storage_key_probe.py`, a historical
+  promotion directory. That probe must be extracted before the directory is archived.
+- OneDrive currently holds live credentials and live-format SQLite databases in ordinary synchronization;
+  this is a security contradiction with the charter and is resolved first.
+
+## 3. Target design
+
+### 3.1 Local workspace
+
+```text
+D:\Projetos\SGAA\
+├─ README.md
+├─ WORKSPACE.md
+├─ repo\                                # Git only: app, services, static, templates, tests, tools, docs
+├─ ops\                                 # local-only; never OneDrive
+│  ├─ backup\primary\                   # rolling generations
+│  ├─ backup\offplatform\               # second copy
+│  ├─ backup\preserved\                 # gf1-preserved; KEEP_UNTIL_C14
+│  ├─ backup\baseline\                  # cutover baseline
+│  ├─ backup\frozen\                    # frozen SQLite source; KEEP_UNTIL_C14
+│  ├─ backup\prepared\                  # prepared copy; KEEP_UNTIL_C14
+│  ├─ ledger\
+│  ├─ secrets\prod\                     # five DPAPI files
+│  ├─ secrets\reference\                # credentials moved out of OneDrive
+│  ├─ scripts\                          # active wrapper and probes
+│  ├─ logs\
+│  ├─ pg\pg17\                          # bin/lib/share only
+│  ├─ venv\mp3_py312_b\                 # rebuilt, not moved
+│  ├─ tmp\                              # task TEMP/TMP
+│  ├─ worktrees\                        # five expected worktrees
+│  └─ evidence\                         # cutover, review, qualification
+└─ restricted\                          # ACL-restricted, local-only
+   ├─ audit-2026-11-29\
+   ├─ legacy-db-backups\
+   ├─ incident-logs\
+   └─ custody\
+```
+
+`repo\` is the only Git working tree. `ops\` and `restricted\` are not versioned, not synchronized to
+OneDrive, and not part of any deployment export.
+
+### 3.2 OneDrive reference/archive
+
+```text
+D:\OneDrive\Programação\Informações específicas - apps\SGAA\
+├─ README.md
+├─ reference\backlog\
+├─ reference\institutional\
+├─ reference\agent-memory\
+├─ archive\review\
+├─ archive\cutover\
+├─ archive\legacy-repo-2026-08-23\
+├─ archive\environments\
+├─ archive\audit-2026-11-29\            # only after sensitivity clearance; otherwise pointer
+├─ manifests\archive-manifest.csv
+├─ manifests\SHA256SUMS.txt
+└─ RESTRICTED-POINTER.md
+```
+
+`RESTRICTED-POINTER.md` names the local restricted archive location without naming credentials. The
+OneDrive root must pass a leak audit before any archive is copied there.
+
+### 3.3 Path mapping
+
+| Current | Final | Class | Timing |
+|---|---|---|---|
+| `D:\Projetos\SGAA_clean_baseline` | `D:\Projetos\SGAA\repo` | Git repository | Migration window |
+| `D:\SGAA_wt\gf1_v20` | `ops\worktrees\gf1_v20` | Active task worktree | Migration window |
+| `D:\SGAA_wt\gf1_v20_rehearsal` | `ops\worktrees\gf1_v20_rehearsal` | Rehearsal | Migration window |
+| `D:\SGAA_wt\a19` | `ops\worktrees\a19` | Local branch | Migration window |
+| `D:\SGAA_wt\gp1_c04f163` | `ops\worktrees\gp1_c04f163` | Local branch | Migration window |
+| `D:\SGAA_wt\gf1_4087eaf` | `ops\worktrees\gf1_4087eaf` | KEEP_UNTIL_C14 | Migration window |
+| `D:\SGAA_CUSTODY\mp3-cutover\rolling` | `ops\backup\primary` | Active backup | Migration window |
+| `D:\SGAA_CUTOVER\rolling-off` | `ops\backup\offplatform` | Active backup | Migration window |
+| `D:\SGAA_CUSTODY\mp3-cutover\gf1-preserved` | `ops\backup\preserved` | KEEP_UNTIL_C14 | Migration window; dispose after C14 |
+| `D:\SGAA_CUSTODY\mp3-cutover\baseline` | `ops\backup\baseline` | Custody | Migration window |
+| `D:\SGAA_CUSTODY\mp3-cutover\frozen` | `ops\backup\frozen` | KEEP_UNTIL_C14 | Migration window |
+| `D:\SGAA_CUSTODY\mp3-cutover\prepared` | `ops\backup\prepared` | KEEP_UNTIL_C14 | Migration window |
+| `D:\SGAA_CUTOVER\ledger` | `ops\ledger` | Ledger | Migration window |
+| `D:\SGAA_CUTOVER\secrets` | `ops\secrets\prod` | Restricted | Migration window |
+| `D:\SGAA_CUTOVER\daily_governed_backup.ps1` | `ops\scripts\daily_governed_backup.ps1` | Active wrapper | Migration window |
+| `D:\SGAA_CUTOVER\drive_read_key_probe.py` | `ops\scripts\drive_read_key_probe.py` | Active probe | Migration window |
+| `D:\SGAA_CUTOVER\gf1_4fc8222\storage_key_probe.py` | `ops\scripts\storage_key_probe.py` | Active probe | Migration window; extract before archive |
+| `D:\SGAA_PG\pg17_extract\pgsql` | `ops\pg\pg17` | Toolchain | Migration window |
+| `D:\SGAA_venv\mp3_py312_b` | `ops\venv\mp3_py312_b` | Reproducible | Rebuild in migration window; do not move |
+| `D:\SGAA_tmp` | `ops\tmp` | TEMP | Migration window |
+| `D:\SGAA_CUSTODY\mp3-cutover\c10`, `c12`, `historical_dates_20261020` | `ops\evidence\custody` | Evidence | Migration window |
+| `D:\SGAA_REVIEW` core zips/reports/candidate source | `ops\evidence\review` | Evidence | Migration window |
+| `D:\SGAA_REVIEW\...v2\.review\pgdata` | `ops\evidence\review\protected-pgdata` | KEEP_UNTIL_C14 | Migration window; decide after C14 |
+| `D:\SGAA_CUTOVER\prec14-drill`, current GF1 records | `ops\evidence\cutover` | Evidence | Migration window |
+| `D:\SGAA_tmp\gf1q_e314a24`, `admin_files01`, `admin_files_feedback`, `review_af01`, `ui_b50` screenshots, `hotfix_upload` evidence | `ops\evidence\qualification` | Evidence | Migration window |
+| `D:\SGAA_REVIEW` expanded packets/A20 clones | `...\SGAA\archive\review` | Historical archive | Now |
+| `D:\SGAA_CUTOVER` old audited exports | `...\SGAA\archive\cutover` | Historical archive | Now |
+| `D:\SGAA_CUSTODY\workspace-reconciliation*` | `restricted\custody` | Restricted | Now |
+| `D:\SGAA_tmp\hotfix_upload_followup` logs, `prod_*.jsonl`, `gf1_console.txt` | `restricted\incident-logs` | Restricted | Now |
+| `D:\AUDITORIA-STORAGE-20261129` | `restricted\audit-2026-11-29` | Restricted archive | Now; external only if encrypted |
+| `...\SGAA\Credenciais`, `PASSSB.txt`, `pgpass.conf` | `ops\secrets\reference` or password manager | Restricted | Now |
+| `...\SGAA_database_backups` SQLite sets | `restricted\legacy-db-backups` | Restricted | Now |
+| `...\SGAA_database_backups\d84a_runtime_venv` | `...\SGAA\archive\environments` or delete | Reproducible | Now |
+| `...\SGAA_clean_baseline - Copia` | `...\SGAA\archive\legacy-repo-2026-08-23` | Historical archive | Now, code-only verification |
+| `...\SGAA_venv_backup_20260823` | `...\SGAA\archive\environments` | Reproducible | Now |
+| `...\SGAA_clean_baseline\Emails automáticos.txt` | `...\SGAA\reference\institutional` | Reference | Now |
+| `...\Gerenciamento de IAs\Memórias\SGAA` | `...\SGAA\reference\agent-memory` | Reference | Now |
+| `D:\SGAA_PG\pg15` | delete after ACL correction | Obsolete duplicate | Owner gate G3 |
+| `D:\SGAA_PG\data15` | delete | Empty | Migration window |
+
+### 3.4 Runtime path resolution
+
+`tools/daily_governed_backup.ps1` becomes location-relative. The installed copy lives at
+`ops\scripts\daily_governed_backup.ps1`; its root is two levels above `$PSScriptRoot`:
+
+```powershell
+$Root     = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$Wt       = Join-Path $Root 'ops\worktrees\gf1_v20'
+$Py       = Join-Path $Root 'ops\venv\mp3_py312_b\Scripts\python.exe'
+$Ledger   = Join-Path $Root 'ops\ledger'
+$Log      = Join-Path $Root 'ops\logs\daily_governed_backup.log'
+$RollRoot = Join-Path $Root 'ops\backup\primary'
+$RollOff  = Join-Path $Root 'ops\backup\offplatform'
+$PgBin    = Join-Path $Root 'ops\pg\pg17\bin'
+$Secrets  = Join-Path $Root 'ops\secrets\prod'
+$Tmp      = Join-Path $Root 'ops\tmp'
+```
+
+The task action and working directory are updated once, after the new tree is verified. No scheduled task
+runs during the move.
+
+### 3.5 Virtual environment
+
+The active venv is not moved. Entry-point scripts embed absolute paths, and the environment is
+reproducible. A new venv is created at `ops\venv\mp3_py312_b` from the existing pinned requirements and
+`pip freeze`; the package set is compared before the task switch. The old venv remains until the first
+complete governed generation succeeds.
+
+### 3.6 Worktrees and Git
+
+The repository and worktrees are moved on the same volume. `git worktree repair` runs from the new repo;
+if repair is insufficient, each worktree is re-added at its recorded HEAD/branch. `git worktree list`
+must show baseline plus the five expected worktrees. `git fsck --full` must exit 0; branches, remotes and
+tags are unchanged. No force, rebase or history rewrite.
+
+### 3.7 Ledger and backup registry
+
+The ledger and backup registries are moved, not recreated. A read-only migration manifest records old/new
+paths, sizes and SHA-256. The moved ledger remains the single authoritative ledger. A rollback copy, if
+kept, is read-only and must never be restored over a ledger that has advanced; the charter's stale-ledger
+prohibition is absolute. The backup registries move with their roots; no generation is regenerated or
+rotated during migration.
+
+## 4. Decisions
+
+- D1 - One local root `D:\Projetos\SGAA`; no SGAA directories under `D:\`. Rejected: junctions/symlinks
+  from old names (they preserve the scattered layout and hide dependencies).
+- D2 - `repo\` is Git-only; `ops\` and `restricted\` are local operational/security areas. Rejected:
+  versioning runtime backups, secrets, venvs or evidence in the repository.
+- D3 - OneDrive holds non-sensitive reference/archive only. Rejected: cloud sync of live DBs, DPAPI,
+  `pgpass`, `.env`, incident logs or a live venv.
+- D4 - Active operational migration happens now, in a controlled window, not after C14. The ledger and
+  manifests are path-agnostic and the only hardcoded layer is the wrapper. Rejected: deferring all
+  consolidation to C14 (the charter forbids unnecessary deferral).
+- D5 - One authoritative ledger and registry; no stale restore. Rejected: keeping a second writable
+  ledger or restoring an older copy after new generations.
+- D6 - Rebuild the venv; do not move it. Rejected: moving path-sensitive console scripts.
+- D7 - Repair worktrees first; fallback to re-adding at recorded commits. Rejected: copying `.git`
+  directories or force-removing worktrees with changes.
+- D8 - The wrapper derives paths from `$PSScriptRoot`; no absolute `D:\` paths. Rejected: a machine-local
+  config that can drift or be copied.
+- D9 - Security containment precedes archive organization. Rejected: archiving a OneDrive tree that still
+  contains credentials and live-format databases.
+- D10 - `AUDITORIA-STORAGE-20261129` is a restricted local archive by default; OneDrive receives only a
+  manifest/pointer unless the owner clears sensitivity. Rejected: treating 285 DB-like files as
+  automatically non-sensitive.
+- D11 - `pg15` is deleted only through the elevated owner gate G3; it is not moved into the new tree.
+  Rejected: carrying an obsolete duplicate into the permanent layout.
+
+Open decisions (product or architecture): none. The R3 reviewer identity is selected by IAsup; owner gates
+are execution gates, not open design decisions.
+
+## 5. Phase invariants
+
+- I1 - One authoritative ledger. No migration step restores an older ledger over newer committed entries.
+- I2 - The 24 h target / 36 h hard backup cadence is preserved; no migration overlaps a scheduled run.
+- I3 - The three-primary/three-off-platform registry and all generations remain intact; no retention or
+  rotation change.
+- I4 - Custody, historical evidence and restricted material are byte-identical after relocation.
+- I5 - Secrets, live databases, dumps, DPAPI, `.env`, `pgpass` and raw incident logs remain outside
+  ordinary OneDrive synchronization.
+- I6 - Git history, branches, remotes and worktrees are preserved; no force, rebase or history rewrite.
+- I7 - The old operational dependencies remain available until the relocated environment proves one
+  complete governed backup cycle.
+- I8 - No application route, RBAC, schema, data, deployment or runtime behavior changes.
+- I9 - The permanent layout is documented and detectable; no new `D:\SGAA_*` directory is introduced.
+
+Global invariants: `docs/ENGINEERING_STANDARDS.md` and its guards (section 11).
+
+## 6. Scope
+
+- Allowed paths:
+  - `docs/specs/OPS-WORKSPACE-01-permanent-workspace-consolidation.md`
+  - `docs/specs/README.md`
+  - `PROJECT_STATE.md` at close only
+  - `WORKSPACE.md` (new)
+  - `docs/WORKSPACE_LAYOUT.md` (new)
+  - `tools/daily_governed_backup.ps1`
+  - `tools/check_workspace_layout.ps1` (new)
+  - `tests/test_ops_workspace_01_layout.py` (new)
+  - active operator docs that name old paths, at the points the migration changes them
+  - local/OneDrive paths in the mapping above.
+- Protected:
+  - ledger contents and all committed entries;
+  - backup generations, registries and C14-bound assets;
+  - DPAPI values;
+  - `D:\SGAA_CUSTODY` baseline/frozen/prepared/preserved assets;
+  - `D:\SGAA_REVIEW\...v2\.review\pgdata`;
+  - application code, schema and deployment descriptors;
+  - `D:\AUDITORIA-STORAGE-20261129` contents;
+  - all PROD resources and protected branches;
+  - historical documents and closed SPECs.
+- Planned local refactors: wrapper path resolution; no application refactor.
+- Out of scope / deferred:
+  - C14/MP-4 asset disposal, retention changes, SQLite retirement;
+  - credential rotation;
+  - application feature changes;
+  - production deployment or promotion;
+  - final archive of C14 evidence;
+  - deleting `AUDITORIA` or legacy DBs;
+  - deleting `pg15` without the elevated gate.
+
+## 7. Data & schema
+
+No application schema change and no data migration. The migration moves filesystem objects only. The
+ledger, backup manifests and registries contain no absolute paths; their bytes are preserved. Custody
+copies are byte-identical and hash-verified. No SQLite or PostgreSQL database is opened, upgraded or
+rewritten. The historical database snapshots in the repository remain untouched.
+
+## 8. Security & RBAC
+
+No route, RBAC or CSRF change. The security-sensitive work is containment:
+
+- Move the OneDrive Google OAuth client secret, `PASSSB.txt` and `pgpass.conf` to
+  `ops\secrets\reference` with restrictive ACL, or to the owner's password manager; remove them from
+  OneDrive. No rotation is performed.
+- Move the OneDrive SQLite sets to `restricted\legacy-db-backups`; hash before removing the cloud copy.
+- Move incident logs to `restricted\incident-logs`; do not print, commit or cloud-sync them.
+- Apply ACLs to `ops\secrets`, `ops\backup`, `restricted` and `ops\evidence` so they do not inherit broad
+  user access. DPAPI files remain user/machine-bound and local.
+- Run a OneDrive leak audit for `.env`, `.db`, `.db-wal`, `.db-shm`, `.dump`, `.dpapi`, `pgpass`, token
+  and credential patterns before declaring the archive non-sensitive.
+- Inspect nested archives before upload: a packet ZIP, source ZIP or environment ZIP is opened and
+  scanned for the same forbidden names; an archive is never cleared merely because its outer extension
+  is `.zip`.
+- A repository copy or Git bundle is allowed only after its history/objects are scanned for `.env`, DBs,
+  dumps and secrets; if the history cannot be cleared, archive a source-only snapshot with no `.git`.
+- No student or personal data enters the SPEC, a review packet, a commit, a fixture or a report.
+
+## 9. Compatibility / rollout
+
+### 9.1 Ordering
+
+1. **Security containment (G1).** Credentials, legacy DBs and incident logs leave OneDrive; ACLs applied;
+   leak audit passes.
+2. **Reference/archive organization (R1/R2).** OneDrive tree, backlog/institutional/agent-memory,
+   legacy code copy, venv backup, review/cutover archives; manifests and SHA-256.
+3. **Conventions/tooling (R2).** `WORKSPACE.md`, `docs/WORKSPACE_LAYOUT.md`, relative-path wrapper,
+   layout check and test.
+4. **Operational migration (G2, R3).** Repo, worktrees, backup roots, ledger, secrets, PG17, TEMP and
+   venv; task action/workdir update.
+5. **Verification/close (R3).** One complete governed generation, ledger/status, Git integrity, archive
+   manifests, final layout, `PROJECT_STATE.md`.
+
+### 9.2 Migration window
+
+- After a successful 20:00 governed run; at least 12 hours before the next cadence deadline.
+- Task disabled or confirmed idle; no `daily_governed_backup.ps1` process running.
+- Same-volume `Move-Item` preserves ACLs and is fast; record a migration manifest before moving.
+- Keep a read-only ledger rollback copy and hash; never restore it over a newer ledger.
+- Keep the old venv until the first complete generation succeeds.
+- Keep old paths/rollback until the new task has produced one generation with result 0 and a new ledger
+  entry.
+
+### 9.3 Rollback
+
+- Filesystem: move back using the migration manifest; same-volume moves are reversible.
+- Task: restore the prior action/workdir; the old wrapper remains until verification.
+- Ledger: only the authoritative moved ledger is used; a rollback copy is disaster-only and never
+  overwrites newer entries.
+- Worktrees: `git worktree repair`; fallback re-add from recorded HEAD/branch.
+- Venv: keep the old venv until the new one proves the cycle.
+- `pg15`: if G3 is unavailable, it remains a documented blocker; it does not block the rest of the
+  migration.
+
+### 9.4 Publication
+
+- Freeze commit: docs-only, SPEC plus `docs/specs/README.md`.
+- Implementation slices: explicit-path staging, conventional commits, FF push to
+  `refactor/design-system-foundation`.
+- PROD deployment HOLD; no protected branch, tag, release or PR action.
+- A remote move, divergence or need for merge/rebase is H10.
+
+## 10. External boundaries / environment permissions
+
+- Local: `D:\Projetos\SGAA`, `D:\OneDrive\Programação\Informações específicas - apps\SGAA`, approved
+  external encrypted media for restricted archives. No PROD.
+- Owner gates:
+  - **G1** - security containment: relocation of credentials/DBs out of OneDrive and ACL application.
+  - **G2** - operational cutover: scheduled-task action/workdir, ledger/backups/secrets, one governed
+    cycle.
+  - **G3** - elevated removal of `D:\SGAA_PG\pg15`.
+  - **G4** - post-C14/MP-4 disposal/archive of preserved/frozen/baseline/pgdata/core evidence.
+- No credential rotation, provider action, deployment, protected-branch action or retention change.
+- Run-owned temp paths under `ops\tmp`; clean after verification.
+
+## 11. Evidence plan
+
+- **T0 - Static/custody.** `git diff --check`; migration manifest with old/new paths, sizes and SHA-256;
+  file identity for the ledger and registries; no secret/DB in OneDrive; layout check output.
+- **T1 - Direct contract.** `tests/test_ops_workspace_01_layout.py` proves the wrapper has no absolute
+  `D:\` paths, resolves the expected relative paths, and the layout check rejects a fake `SGAA_*` root
+  and a runtime artifact inside `repo`; it fails on the pre-migration wrapper/layout.
+- **T2 - Owner contract.** Full wrapper path resolution and layout-check behavior; the existing wrapper's
+  command arguments, exit codes and ledger interaction are unchanged.
+- **T3 - Impact set.** `git grep` for old `D:\SGAA_*` paths in active scripts/docs; task definition; all
+  six worktrees; active probes. Historical scripts are recorded, not rewritten.
+- **T4 - Governance.** The new layout guard/test and `docs/ENGINEERING_STANDARDS.md` owner row are the
+  relevant global guard; no full-suite trigger.
+- **T5 - Full suite.** Not triggered: no application behavior, route, RBAC, schema, migration dependency
+  or test infrastructure change. Collection is reconciled for the added test.
+- **E-PG1/E-PG2/E-UI/E-LIVE.** Not applicable; no database/UI/provider behavior. `pg_dump --version`,
+  `pg_restore --version` and the governed generation are operational checks, not new DB semantics.
+- **R3 review.** IAsup selects a different-model-family reviewer. The packet contains this frozen SPEC,
+  the migration mapping, the diff, the value-free evidence index and the open questions: ledger identity,
+  stale-ledger prevention, cadence, custody, secrets, Git history and rollback. The R3 review precedes
+  G2. Reference organization may use R1/R2 review; it is not on the R3 critical path.
+- Evidence pointers live outside the repository (`ops\tmp` or the operator evidence directory); no dumps
+  in the SPEC or commits.
+
+## 12. Slices
+
+| # | Goal | Paths | Exit evidence | Status |
+|---|---|---|---|---|
+| 1 | Freeze the SPEC and index it | this SPEC, `docs/specs/README.md` | freeze commit; FF push | PLANNED |
+| 2 | Security containment (G1) | OneDrive secrets/DBs/logs; `ops\secrets`, `restricted`; ACLs | leak audit; hashes; ACL proof | PLANNED |
+| 3 | Reference/archive organization (R1/R2) | OneDrive tree; legacy code/venv; review/cutover archives | archive manifest; SHA-256 | PLANNED |
+| 4 | Conventions and tooling (R2) | `WORKSPACE.md`, `docs/WORKSPACE_LAYOUT.md`, wrapper, layout check/test | T1/T3; self-review | PLANNED |
+| 5 | Operational migration (G2, R3) | repo, worktrees, backups, ledger, secrets, PG17, TEMP, venv, task | task idle; migration manifest; one generation; ledger OK; Git fsck | PLANNED |
+| 6 | Verification and close (R3) | final tree; active docs; `PROJECT_STATE.md` | AC1-AC9; phase report | PLANNED |
+
+Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
+
+## 13. Acceptance criteria
+
+- AC1 - OneDrive contains no credential, `pgpass`, `.env`, DPAPI, live `.db`/WAL/SHM, dump or raw
+  incident log; local restricted copies are hash-verified and ACL-controlled.
+- AC2 - The OneDrive SGAA tree matches the reference/archive design; every archive has a SHA-256
+  manifest; nested archives and any Git history/bundle have been inspected and cleared; `AUDITORIA` is
+  not in ordinary cloud unless sensitivity is explicitly cleared.
+- AC3 - `D:\` contains no `SGAA_*` directory after G3; `D:\Projetos\SGAA` contains the tree in section
+  3.1; `pg15` is either removed under G3 or recorded as the only blocker.
+- AC4 - The scheduled task points to `ops\scripts\daily_governed_backup.ps1` with working directory
+  `ops\worktrees\gf1_v20`; the wrapper contains no absolute `D:\` paths; PG17 and the rebuilt venv work.
+- AC5 - One complete governed generation after cutover returns 0, appends one ledger generation, keeps
+  chain OK, leaves no unresolved operation and preserves the three-primary/three-off-platform sets.
+- AC6 - `git fsck --full` exits 0; six worktrees exist at the new paths; branches/remotes/tags are
+  unchanged; local HEAD == origin == `ls-remote` after FF push.
+- AC7 - The ledger is byte-identical to its pre-move manifest; no stale ledger or registry was restored;
+  the authoritative ledger is the moved one.
+- AC8 - `WORKSPACE.md`, `docs/WORKSPACE_LAYOUT.md` and `tools/check_workspace_layout.ps1` exist; the
+  layout check passes on the final tree and fails on a fake `D:\SGAA_*` root and on a runtime artifact in
+  `repo`.
+- AC9 - `docs/ENGINEERING_STANDARDS.md` self-audit passes; no application code, route, RBAC, schema,
+  deployment descriptor or production setting changed.
+
+## 14. Phase-specific hard stops
+
+- Any ledger chain/head mismatch, or any need to restore an older ledger over newer entries.
+- Any governed generation failure during/after cutover, or a cadence gap approaching 36 h.
+- Any secret, live database, DPAPI file, `pgpass`, `.env` or raw incident log found in OneDrive or an
+  archive.
+- Any Git remote divergence, merge/rebase/force requirement, or history loss.
+- Any request to change retention, rotation, C14/MP-4 disposal, credential values or production.
+- Any application schema, route, RBAC, deployment or runtime behavior change.
+- BLOCKER: `pg15` cannot be removed without elevation; all other work continues and the blocker is
+  reported at close.
+
+## 15. Deferred / known non-blockers
+
+- C14/MP-4 disposal of `preserved`, `frozen`, `prepared`, `baseline`, `protected-pgdata`,
+  `gf1_4087eaf` and core C14/MP-4 evidence.
+- Final archive of C14/MP-4 evidence and legacy DB retention decisions.
+- Credential rotation (not authorized).
+- `AUDITORIA` to OneDrive if the owner clears sensitivity; otherwise local restricted/encrypted external.
+- Application feature changes and PROD deployment.
+- Historical documents retain old paths; `docs/WORKSPACE_LAYOUT.md` is the mapping, not a rewrite of
+  historical records.
+
+## 16. Amendments
+
+None at freeze.
+
+## 17. Closure
+
+Pending. Filled in the last slice with acceptance results, slice commits, residuals carried to
+`PROJECT_STATE.md`, and follow-ups.
