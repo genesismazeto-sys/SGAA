@@ -1,8 +1,8 @@
 <#
   The daily governed generation (Layer-2 + object set, recorded in the cutover ledger), with NO prompts once the
-  secrets are stored: it reads D:\SGAA_CUTOVER\secrets (Windows DPAPI, this Windows user on this PC only; written by
-  gf1_4fc8222\finish_onedrive_fix.ps1, store_drive_read_secrets.ps1, or by this script the first time, only after
-  they were proven).  Nothing is deployed, authorized or promoted.
+  secrets are stored: it reads `ops\secrets\prod` (Windows DPAPI, this Windows user on this PC only; written by
+  `store_drive_read_secrets.ps1`, or by this script the first time, only after they were proven). Nothing is
+  deployed, authorized or promoted.
 
   Documents released from Supabase staging are backed up from their verified Google Drive copy.  That read needs the
   production TOKEN_ENCRYPTION_KEY and the Google application credentials (owner decision 2026-10-18, a recorded
@@ -14,27 +14,30 @@
   database-only fallback here.  Exit code: 0 generation recorded | 1 nothing recorded (the log names why and the
   cadence deadline).  A run the log refuses continues in daily_governed_backup.fallback-*.log beside it.
 
-  Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File D:\SGAA_CUTOVER\daily_governed_backup.ps1
+  Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File ops\scripts\daily_governed_backup.ps1
 #>
 $ErrorActionPreference = 'Continue'
 $Ref        = 'uckadhcwfknklmdktuyi'
 $Pooler     = 'aws-0-us-east-1.pooler.supabase.com'
 $Bucket     = 'sgaa-documentos'
-$Wt         = 'D:\SGAA_wt\gf1_4087eaf'
-$Py         = 'D:\SGAA_venv\mp3_py312_b\Scripts\python.exe'
-$Ledger     = 'D:\SGAA_CUTOVER\ledger'
-$Log        = 'D:\SGAA_CUTOVER\daily_governed_backup.log'
-$RollRoot   = 'D:\SGAA_CUSTODY\mp3-cutover\rolling'
-$RollOff    = 'D:\SGAA_CUTOVER\rolling-off'
-$PgBin      = 'D:\SGAA_PG\pg17_extract\pgsql\bin'
-$Secrets    = 'D:\SGAA_CUTOVER\secrets'
+$Root       = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$Wt         = Join-Path $Root 'ops\worktrees\gf1_v20'
+$Py         = Join-Path $Root 'ops\venv\mp3_py312_b\Scripts\python.exe'
+$Ledger     = Join-Path $Root 'ops\ledger'
+$Log        = Join-Path $Root 'ops\logs\daily_governed_backup.log'
+$RollRoot   = Join-Path $Root 'ops\backup\primary'
+$RollOff    = Join-Path $Root 'ops\backup\offplatform'
+$PgBin      = Join-Path $Root 'ops\pg\pg17\bin'
+$Secrets    = Join-Path $Root 'ops\secrets\prod'
+$Tmp        = Join-Path $Root 'ops\tmp'
+$NoPasswordFile = Join-Path $Root 'ops\secrets\no-password-file'
 $DbFile     = Join-Path $Secrets 'prod_db_password.dpapi'
 $KeyFile    = Join-Path $Secrets 'prod_storage_key.dpapi'
 $DriveFiles = @{ TOKEN_ENCRYPTION_KEY = (Join-Path $Secrets 'prod_token_encryption_key.dpapi');
                  GOOGLE_CLIENT_ID     = (Join-Path $Secrets 'prod_google_client_id.dpapi');
                  GOOGLE_CLIENT_SECRET = (Join-Path $Secrets 'prod_google_client_secret.dpapi') }
-$StoreProbe = 'D:\SGAA_CUTOVER\gf1_4fc8222\storage_key_probe.py'
-$DriveProbe = 'D:\SGAA_CUTOVER\drive_read_key_probe.py'
+$StoreProbe = Join-Path $Root 'ops\scripts\storage_key_probe.py'
+$DriveProbe = Join-Path $Root 'ops\scripts\drive_read_key_probe.py'
 $Names      = @('PGPASSWORD','PGPASSFILE','DATABASE_URL','APP_ENV','SGAA_RUNTIME','TRUST_PROXY_XFF','SUPABASE_URL',
                 'SGAA_STORAGE_BUCKET','SGAA_PG_BIN_DIR','APP_SECRET_KEY','TOKEN_ENCRYPTION_KEY','SGAA_ADMISSION',
                 'SGAA_OPENING_REFERENCE','APP_PUBLIC_BASE_URL','SUPABASE_SECRET_KEY','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET')
@@ -106,7 +109,7 @@ try {
     Write-Log ("#### daily governed generation start {0}" -f (Get-Date -Format s))
     if (Test-Path Env:DATABASE_URL) { Write-Log 'REFUSED: DATABASE_URL is already set in this window'; throw 'PRECONDITION' }
     if (& git -C $Wt status --porcelain) { Write-Log 'REFUSED: the worktree is not clean'; throw 'PRECONDITION' }
-    $env:PYTHONDONTWRITEBYTECODE = '1'; $env:TEMP = 'D:\SGAA_tmp'; $env:TMP = 'D:\SGAA_tmp'
+    $env:PYTHONDONTWRITEBYTECODE = '1'; $env:TEMP = $Tmp; $env:TMP = $Tmp
     $status = (& $Py tools\cutover_ledger.py status --ledger-dir $Ledger) | ConvertFrom-Json
     if ($status.unresolved_operation -or $status.chain -ne 'OK') { Write-Log 'REFUSED: the ledger is not clean'; throw 'PRECONDITION' }
 
@@ -122,7 +125,7 @@ try {
     $env:APP_PUBLIC_BASE_URL = 'https://sgaa.example.test'
     $env:SUPABASE_URL = "https://${Ref}.supabase.co"; $env:SGAA_STORAGE_BUCKET = $Bucket
     $env:SGAA_PG_BIN_DIR = $PgBin
-    $env:PGPASSFILE = 'D:\SGAA_CUTOVER\no-password-file'
+    $env:PGPASSFILE = $NoPasswordFile
     $db = Read-Secret $DbFile 'PROD database password (postgres) -- last time, it will be remembered'
     $env:PGPASSWORD = [System.Net.NetworkCredential]::new('', $db.Secure).Password
     $key = Read-Secret $KeyFile 'PROD storage key (legacy service_role eyJ... or sb_secret_) -- last time, it will be remembered'

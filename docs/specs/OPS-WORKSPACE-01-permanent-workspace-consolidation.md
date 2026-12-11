@@ -1,6 +1,6 @@
 # SPEC OPS-WORKSPACE-01 - Permanent SGAA workspace consolidation
 
-Status: FROZEN 2026-12-11; acknowledged by IAsup 2026-12-11 with amendments A1-A6; implementation authorized; owner gates pending.
+Status: FROZEN 2026-12-11; acknowledged by IAsup 2026-12-11 with amendments A1-A7; implementation authorized; owner gates pending.
 Charter: "PHASE CHARTER - SGAA Permanent Workspace Consolidation. Consolidate all SGAA-related local
 infrastructure under `D:\Projetos\SGAA`, with the Git repository at `repo\`, and organize non-sensitive
 reference/archive material under `D:\OneDrive\Programação\Informações específicas - apps\SGAA`. Includes
@@ -493,6 +493,9 @@ Post-C14/MP-4 disposal is not a slice of this phase; it is deferred by charter.
 - A6 2026-12-11 - Historical artifacts inside the migrated roots that are not individually rowed in
   section 3.3 are placed under the nearest mapped evidence/restricted category; content and retention are
   unchanged. Material: no; it avoids an incomplete path table becoming a migration blocker.
+- A7 2026-12-11 - `docs/ENGINEERING_STANDARDS.md` section 2 names
+  `tools/check_workspace_layout.ps1` as the workspace layout guard. Material: no; the guard is already
+  required by AC8 and this records its canonical owner.
 
 ## 17. Closure
 
