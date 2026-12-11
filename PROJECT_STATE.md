@@ -65,6 +65,14 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
 
 ## Status
 
+- OPS-WORKSPACE-01: CLOSED 2026-12-11. Operational relocation was abandoned as
+  disproportionate; the scheduled backup, ledger, backups, repository,
+  worktrees, PostgreSQL tools, venv and TEMP paths are unchanged. The separate
+  SEC-1 containment completed: misplaced OneDrive credentials and legacy SQLite
+  backup sets are in local ACL-restricted custody, and the OneDrive SGAA tree
+  holds only non-sensitive reference/archive material. Residual cloud-history
+  exposure remains a separate owner decision; no purge or credential rotation
+  was performed.
 - Refactor, PostgreSQL readiness and real-PG qualification fronts: closed.
 - STORAGE S1–S3: CLOSED_AND_PUBLISHED. MP-0 (governance): CLOSED.
 - MP-1 storage convergence: CLOSED (`docs/specs/MP-1-storage-convergence.md`).
