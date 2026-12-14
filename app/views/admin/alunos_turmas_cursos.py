@@ -42,11 +42,18 @@ from app.services.student_import_service import (
     import_students_into_turma,
     sync_turma_form_students,
 )
+from app.academic_attainment import (
+    FILTER_AAC_CUMPRIDA,
+    FILTER_AEU_CUMPRIDA,
+    FILTER_AMBOS_CUMPRIDOS,
+    matches_attainment_filter,
+    read_students_attainment,
+    turma_attainment_summary,
+)
 from app.student_hour_progress import (
     AXIS_AAC,
     AXIS_AEU,
     axis_indicator,
-    read_students_hour_progress,
 )
 from app.student_import import StudentImportError, parse_student_import
 from app.student_matrix import (
@@ -1398,6 +1405,12 @@ def admin_detalhes_turma(turma_id):
         for value in get_multi_query_values("status")
         if value.strip().lower() in status_filter_map
     }
+    completion_options = (FILTER_AAC_CUMPRIDA, FILTER_AEU_CUMPRIDA, FILTER_AMBOS_CUMPRIDOS)
+    completion_filters = [
+        value.strip().lower()
+        for value in get_multi_query_values("cumprimento")
+        if value.strip().lower() in completion_options
+    ]
     turma = conn.execute("""
         SELECT t.*, c.nome AS curso_nome, c.codigo AS curso_codigo, c.duracao_periodos,
                tm.nome AS matriz_nome, tm.status AS matriz_status
@@ -1426,30 +1439,38 @@ def admin_detalhes_turma(turma_id):
         """,
         (turma_id,),
     ).fetchall()
-    approved_totals = {}
+    # UI-B52/B55: attainment of the whole roster (app.academic_attainment);
+    # the header describes every active student, the filters only the rows.
+    history_by_aluno = {row["aluno_id"]: [] for row in alunos}
     for history in list_approved_request_history(conn, turma_id=turma_id):
-        totals = approved_totals.setdefault(
-            history.aluno_id, {"AAC": 0.0, "AEU": 0.0}
-        )
-        totals[history.eixo] += history.approved_hours
+        history_by_aluno.setdefault(history.aluno_id, []).append(history)
+    attainment_by_aluno = read_students_attainment(
+        conn, {row["aluno_id"]: history_by_aluno[row["aluno_id"]] for row in alunos}
+    )
     alunos_normalizados = []
+    active_attainments = []
     for row in alunos:
         aluno = {key: row[key] for key in row.keys()}
         aluno["status"] = "Ativo" if str(row["status"] or "").strip().lower() == "ativo" else "Inativo"
-        totals = approved_totals.get(row["aluno_id"], {})
-        aluno["total_aac"] = float(totals.get("AAC", 0) or 0)
-        aluno["total_ae"] = float(totals.get("AEU", 0) or 0)
+        attainment = attainment_by_aluno[row["aluno_id"]]
+        if aluno["status"] == "Ativo":
+            active_attainments.append(attainment)
+        aluno["total_aac"] = attainment.aac.approved
+        aluno["total_ae"] = attainment.aeu.approved
         if status_filters and aluno["status"] not in status_filters:
             continue
+        if completion_filters and not any(
+            matches_attainment_filter(attainment, option) for option in completion_filters
+        ):
+            continue
+        aluno["aac_indicator"] = axis_indicator(
+            attainment.progress, AXIS_AAC, attainment.aac.approved, attainment.aac.effective
+        )
+        aluno["ae_indicator"] = axis_indicator(
+            attainment.progress, AXIS_AEU, attainment.aeu.approved, attainment.aeu.effective
+        )
         alunos_normalizados.append(aluno)
-    progress_by_aluno = read_students_hour_progress(
-        conn,
-        {aluno["aluno_id"]: (aluno["total_aac"], aluno["total_ae"]) for aluno in alunos_normalizados},
-    )
-    for aluno in alunos_normalizados:
-        progress = progress_by_aluno[aluno["aluno_id"]]
-        aluno["aac_indicator"] = axis_indicator(progress, AXIS_AAC, aluno["total_aac"])
-        aluno["ae_indicator"] = axis_indicator(progress, AXIS_AEU, aluno["total_ae"])
+    attainment_summary = turma_attainment_summary(active_attainments)
 
     sort_map = {
         "usuario_id": lambda row: int(row["usuario_id"] or 0),
@@ -1479,12 +1500,23 @@ def admin_detalhes_turma(turma_id):
                 {"value": "Ativo", "label": "Ativo"},
                 {"value": "Inativo", "label": "Inativo"},
             ],
-        }
+        },
+        {
+            "param": "cumprimento",
+            "label": "Cumprimento",
+            "type": "multi_select",
+            "values": [
+                {"value": FILTER_AAC_CUMPRIDA, "label": "AAC cumprida"},
+                {"value": FILTER_AEU_CUMPRIDA, "label": "AEU cumprida"},
+                {"value": FILTER_AMBOS_CUMPRIDOS, "label": "AAC e AEU cumpridas"},
+            ],
+        },
     ]
     return render_template(
         "admin_detalhes_turma.html",
         turma=turma,
         alunos=alunos,
+        attainment_summary=attainment_summary,
         all_turmas=all_turmas,
         filter_schema=filter_schema,
         periodo_label=_periodo_label_for_turma_row(turma),

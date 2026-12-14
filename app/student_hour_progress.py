@@ -27,7 +27,9 @@ warning naming the Matrix) and never corrected here.
 
 ``axis_indicator`` reads one axis for a compact list cell (Detalhes da turma):
 a meter against a positive requirement, "NA" for a requirement of 0, the bare
-hours when the requirement is unknown.
+hours when the requirement is unknown. The meter is filled by the *effective*
+hours (``app.academic_attainment``: approved hours within each activity's
+limits) when the caller passes them; the number shown is the approved hours.
 """
 
 import logging
@@ -209,8 +211,10 @@ class AxisIndicator:
     """What one axis cell of a student list shows beside the approved hours.
 
     - ``INDICATOR_PROGRESS``: the Matrix offers the axis and requires
-      ``required`` > 0 hours; ``fill_pct`` is approved / required, capped at
-      100 (the approved hours themselves are never capped).
+      ``required`` > 0 hours; ``fill_pct`` is effective / required, capped at
+      100 (the approved hours themselves are never capped). ``effective`` is
+      the approved hours counted within the activities' limits; it equals
+      ``approved`` when nothing exceeds a limit.
     - ``INDICATOR_NA``: the effective Matrix requires 0 hours for the axis
       (whether or not it lists activities of it): "NA", no meter.
     - ``INDICATOR_PLAIN``: the requirement is unknown -- no effective Matrix
@@ -224,15 +228,23 @@ class AxisIndicator:
     required: float | None = None
     fill_pct: float | None = None
     reason: str | None = None
+    effective: float | None = None
+
+    @property
+    def capped_by_limits(self) -> bool:
+        """Some approved hours exceed an activity limit and do not count."""
+        return self.effective is not None and self.effective < self.approved
 
 
-def axis_indicator(progress: HourProgress, axis: str, approved) -> AxisIndicator:
+def axis_indicator(progress: HourProgress, axis: str, approved, effective=None) -> AxisIndicator:
     """The list indicator of ``axis`` for a student's ``progress``.
 
     ``approved`` is the approved-hours total the list already shows; the
-    indicator only places it against the Matrix requirement.
+    indicator only places it against the Matrix requirement. ``effective``
+    (``app.academic_attainment``) fills the meter; omitted, it is ``approved``.
     """
     approved = float(approved or 0)
+    effective = approved if effective is None else float(effective or 0)
     item = progress.aac if axis == AXIS_AAC else progress.aeu
     if item.state == INDEFINIDO:
         return AxisIndicator(kind=INDICATOR_PLAIN, approved=approved, reason="sem_matriz")
@@ -244,9 +256,13 @@ def axis_indicator(progress: HourProgress, axis: str, approved) -> AxisIndicator
         return AxisIndicator(kind=INDICATOR_NA, approved=approved)
     if not item.has_target:
         return AxisIndicator(kind=INDICATOR_NA, approved=approved)
-    fill = min(100.0, approved * 100.0 / item.target)
+    fill = min(100.0, effective * 100.0 / item.target)
     return AxisIndicator(
-        kind=INDICATOR_PROGRESS, approved=approved, required=item.target, fill_pct=fill
+        kind=INDICATOR_PROGRESS,
+        approved=approved,
+        required=item.target,
+        fill_pct=fill,
+        effective=effective,
     )
 
 

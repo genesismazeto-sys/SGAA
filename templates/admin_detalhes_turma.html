@@ -34,6 +34,7 @@
     .turma-header-strip{
       display:block;
       margin-bottom:18px;
+      container:turma-meta / inline-size;
     }
     .turma-meta-cards{
       display:grid;
@@ -83,6 +84,15 @@
       white-space:nowrap;
     }
     .turma-meta-card .badge{ width:max-content; }
+    /* UI-B55: active students whose requirement is unknown, kept apart from
+       Finalizados (never counted as complete nor as pending). */
+    .turma-meta-note{
+      padding:0 2px;
+      font-size:11px;
+      line-height:1;
+      color:var(--text-tertiary);
+      white-space:nowrap;
+    }
     .turma-select-shell{
       position:relative;
       min-width:140px;
@@ -120,6 +130,19 @@
       }
       .turma-meta-card .meta-value{ font-size:clamp(12px, .92vw, 15px); }
       .turma-meta-label{ font-size:10px; }
+    }
+    /* A narrow strip (phone, or a tablet beside the sidebar): nine tracks
+       cannot share one row -- their fixed minimums alone exceed the width and
+       collapsed the text tracks to zero, labels overlapping. Three per row,
+       each label over its value. */
+    @container turma-meta (max-width:760px){
+      .turma-meta-cards{
+        grid-template-columns:repeat(3, minmax(0,1fr));
+        column-gap:12px;
+        row-gap:12px;
+      }
+      .turma-meta-label{ font-size:11px; }
+      .turma-meta-card .meta-value{ font-size:14px; }
     }
     .toolbar.turma-toolbar{ margin-top:0; }
     .imp-turma-detalhe{
@@ -206,25 +229,38 @@
       </div>
     </div>
 
+    {#- UI-B55 (app.academic_attainment.turma_attainment_summary): active
+        students only. A count, "NA" where the axis is a requirement of none,
+        "—" where no active student's requirement is known. -#}
+    {%- set summary = attainment_summary -%}
+    {%- for axis, label in (('AAC', 'Pendências AAC'), ('AEU', 'Pendências AEU')) %}
     <div class="turma-meta-block">
-      <span class="turma-meta-label">Pendências AAC</span>
+      <span class="turma-meta-label">{{ label }}</span>
       <div class="turma-meta-card">
-        <span class="meta-value">{{ pendencias_aac or 0 }}</span>
+        {%- set pending = summary.pendencias[axis] %}
+        {%- if not summary.determinaveis %}
+        <span class="meta-value" title="Sem alunos ativos com requisito definido">—</span>
+        {%- elif pending is none %}
+        <span class="meta-value" title="Não se aplica: nenhum aluno ativo tem horas exigidas neste eixo">NA</span>
+        {%- else %}
+        <span class="meta-value" title="Alunos ativos que ainda não cumpriram o eixo">{{ pending }}</span>
+        {%- endif %}
       </div>
     </div>
-
-    <div class="turma-meta-block">
-      <span class="turma-meta-label">Pendências AE</span>
-      <div class="turma-meta-card">
-        <span class="meta-value">{{ pendencias_ae or 0 }}</span>
-      </div>
-    </div>
+    {%- endfor %}
 
     <div class="turma-meta-block">
       <span class="turma-meta-label">Finalizados</span>
       <div class="turma-meta-card">
-        <span class="meta-value">{{ percent_br(finalizados_pct) }}</span>
+        {%- if summary.finalizados_pct is none %}
+        <span class="meta-value" title="Sem alunos ativos com requisito definido">—</span>
+        {%- else %}
+        <span class="meta-value" title="{{ summary.finalizados }} de {{ summary.determinaveis }} alunos ativos cumpriram todos os eixos exigidos">{{ percent_br(summary.finalizados_pct) }}</span>
+        {%- endif %}
       </div>
+      {%- if summary.indeterminados %}
+      <span class="turma-meta-note" title="Alunos ativos sem matriz definida ou com matriz inconsistente: fora do percentual">{{ summary.indeterminados }} {{ 'indefinido' if summary.indeterminados == 1 else 'indefinidos' }}</span>
+      {%- endif %}
     </div>
   </div>
 </div>
@@ -334,8 +370,8 @@
           {'content': aluno.nome or '—', 'class':'left ellipsis', 'strong': true},
           {'content': aluno.email or '—', 'class':'left ellipsis'},
           {'content': aluno.matricula or '—', 'class':'center ellipsis'},
-          {'content': inline_progress(aluno.aac_indicator, hours_br(aluno.total_aac), hours_br(aluno.aac_indicator.required)), 'class':'center'},
-          {'content': inline_progress(aluno.ae_indicator, hours_br(aluno.total_ae), hours_br(aluno.ae_indicator.required)), 'class':'center'},
+          {'content': inline_progress(aluno.aac_indicator, hours_br(aluno.total_aac), hours_br(aluno.aac_indicator.required), hours_br(aluno.aac_indicator.effective)), 'class':'center'},
+          {'content': inline_progress(aluno.ae_indicator, hours_br(aluno.total_ae), hours_br(aluno.ae_indicator.required), hours_br(aluno.ae_indicator.effective)), 'class':'center'},
           {'content': ('Ativo' if is_active else 'Inativo'), 'class':'center', 'badge': true, 'badge_type': ('success' if is_active else 'danger'), 'status_badge': true, 'status_tone': ('positive' if is_active else 'neutral')}
         ], attrs={
           'data-usuario-id': aluno.usuario_id,
