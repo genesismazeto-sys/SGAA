@@ -12,7 +12,6 @@
 {% block title %}{{ user_message('Ver Aluno') }}{% endblock %}
 
 {% block extra_head %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/list-cards.css', v=static_asset_version) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/inline-progress.css', v=static_asset_version) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/turma-meta-strip.css', v=static_asset_version) }}">
   <style>
@@ -25,23 +24,16 @@
     .aluno-overview .cfg-card + .cfg-card{ margin-top:18px; }
     .aluno-overview .cfg-card-body{ display:block; }
     .aluno-overview .cfg-chips{ justify-content:flex-end; }
-    /* Requests of this student: the shared list grid. */
-    .imp-aluno-req{
-      --imp-status-col-chars:21; /* "Deferida Parcialmente" */
-      --imp-list-min-width:calc(860px + var(--imp-status-col));
-      --imp-cols:
-        minmax(88px, 96px)    /* Solicitação */
-        minmax(40px, 48px)    /* Tipo */
-        minmax(200px, 1.2fr)  /* Atividade */
-        minmax(200px, 1.4fr)  /* Nome da atividade */
-        minmax(88px, 104px)   /* Solicitadas (h) */
-        minmax(88px, 104px)   /* Aprovadas (h) */
-        var(--imp-status-col);
+    /* Requests of this student: the Progresso por atividade table
+       (.table-progresso), date first and the two names ellipsised. */
+    .aluno-req-table th:first-child,
+    .aluno-req-table td:first-child{ min-width:0; text-align:center; }
+    .aluno-req-table th.is-text,
+    .aluno-req-table td.is-text{ text-align:left; }
+    .aluno-req-table .aluno-req-name{
+      display:block; max-width:260px; overflow:hidden; text-overflow:ellipsis;
     }
-    /* The list sits on the card's surface, not on the page: the pinned status
-       header (list-cards.css) takes that surface instead of --bg. */
-    .imp-aluno-req .impresso-card.header > .status-col,
-    .imp-aluno-req .impresso-card.header > .status-col::after{ background-color:var(--surface); }
+    .aluno-req-table tbody tr[data-href]{ cursor:pointer; }
     .aluno-overview .progresso-type-section + .progresso-type-section{ margin-top:22px; }
     .aluno-overview .progresso-type-title{ margin:0 0 10px; }
   </style>
@@ -118,34 +110,41 @@
     <div class="cfg-chips"><span class="cfg-chip is-active">{{ overview.requests|length }}</span></div>
   </div>
   <div class="cfg-card-body">
-    <div class="impressoes-cards-scroll imp-aluno-req">
-      <div class="impressoes-cards" role="list">
-        {% call cl.collection(overview.requests, "Nenhuma requisição deste aluno.") %}
-        {{ cl.header([
-          {'text': user_message('Solicitação'), 'class': 'center'},
-          {'text': user_message('Tipo'), 'class': 'center'},
-          {'text': user_message('Atividade'), 'class': 'left'},
-          {'text': user_message('Nome da atividade'), 'class': 'left'},
-          {'text': 'Solicitadas (h)', 'class': 'center'},
-          {'text': 'Aprovadas (h)', 'class': 'center'},
-          {'text': user_message('Status'), 'class': 'center status-col'}
-        ]) }}
-        {% set can_open_request = auth_can('requisicoes', 'view') %}
-        {% for r in overview.requests %}
-          {{ cl.row([
-            {'content': r.data_solicitacao, 'class': 'center'},
-            {'content': r.eixo, 'class': 'center'},
-            {'content': r.atividade, 'class': 'left ellipsis'},
-            {'content': r.nome_evento, 'class': 'left ellipsis'},
-            {'content': r.horas_solicitadas, 'class': 'center'},
-            {'content': r.horas_aprovadas, 'class': 'center'},
-            dict({'content': r.status_label, 'class': 'center status-col', 'badge': true, 'status_badge': true, 'status_tone': r.status_tone},
-                 **({'href': url_for('admin_detalhes_requisicao', req_id=r.id), 'title': 'Ver requisição'} if can_open_request else {}))
-          ], attrs={'data-req-id': r.id}) }}
-        {% endfor %}
-        {% endcall %}
-      </div>
+    {% call cl.collection(overview.requests, "Nenhuma requisição deste aluno.") %}
+    {% set can_open_request = auth_can('requisicoes', 'view') %}
+    <div class="progresso-table-shell">
+      <table class="table-progresso aluno-req-table">
+        <thead>
+          <tr>
+            <th>{{ user_message('Solicitação') }}</th>
+            <th>{{ user_message('Tipo') }}</th>
+            <th class="is-text">{{ user_message('Atividade') }}</th>
+            <th class="is-text">{{ user_message('Nome da atividade') }}</th>
+            <th>Solicitadas (h)</th>
+            <th>Aprovadas (h)</th>
+            <th>{{ user_message('Status') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in overview.requests %}
+          {% set open_href = url_for('admin_requisicoes', req_id=r.id, open_view=1) if can_open_request else '' %}
+          <tr data-req-id="{{ r.id }}"{% if open_href %} data-href="{{ open_href }}" tabindex="0" title="Ver requisição"{% endif %}>
+            <td>{{ r.data_solicitacao }}</td>
+            <td>{{ r.eixo }}</td>
+            <td class="is-text"><span class="aluno-req-name" title="{{ r.atividade }}">{{ r.atividade }}</span></td>
+            <td class="is-text"><span class="aluno-req-name" title="{{ r.nome_evento }}">{{ r.nome_evento }}</span></td>
+            <td>{{ r.horas_solicitadas }}</td>
+            <td>{{ r.horas_aprovadas }}</td>
+            <td>
+              {%- if open_href %}<a href="{{ open_href }}" class="badge status-badge status-pill status-{{ r.status_tone or 'neutral' }}">{{ r.status_label }}</a>
+              {%- else %}<span class="badge status-badge status-pill status-{{ r.status_tone or 'neutral' }}">{{ r.status_label }}</span>{% endif -%}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
+    {% endcall %}
   </div>
 </section>
 
@@ -164,4 +163,17 @@
   </div>
 </section>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function(){
+    // A request row opens that request in the Requisições window.
+    document.querySelectorAll('.aluno-req-table tbody tr[data-href]').forEach((row) => {
+      const open = () => { window.location.href = row.getAttribute('data-href'); };
+      row.addEventListener('click', (e) => { if (!e.target.closest('a')) open(); });
+      row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+    });
+  })();
+</script>
 {% endblock %}

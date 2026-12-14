@@ -2643,6 +2643,15 @@ document.addEventListener('DOMContentLoaded', ()=>{
       window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`);
       window.__openExistingReqModal(reqIdParam, 'edit');
     }
+    if (openParams.get('open_view') === '1' && openParams.get('req_id')) {
+      // Another page (Ver Aluno) opens one request here, in this window.
+      const reqIdParam = openParams.get('req_id');
+      openParams.delete('open_view');
+      openParams.delete('req_id');
+      const nextSearch = openParams.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`);
+      window.__openExistingReqModal(reqIdParam, 'view');
+    }
 
     bar.addEventListener('click', (e)=>{
       const btn = e.target.closest('button.act-btn');

@@ -47,7 +47,7 @@ def _strip(page):
 
 
 def _request_rows(page):
-    return re.findall(r'<div class="impresso-card " role="listitem"[^>]*data-req-id="(\d+)"', page)
+    return re.findall(r'<tr data-req-id="(\d+)"', page)
 
 
 def test_the_overview_shows_identity_class_matrix_and_attainment(env):
@@ -70,14 +70,19 @@ def test_na_and_unknown_read_apart(env):
     assert no_matrix["AAC"] == "60" and no_matrix["AEU"] == "12"
 
 
-def test_requests_list_with_displayed_status_and_detail_link(env):
+def test_requests_table_in_the_breakdown_style_opening_the_requisicoes_window(env):
     page = _page(env["client"], "Bruno Henrique Lima")
     rows = _request_rows(page)
     assert len(rows) == 2
-    # The status pill opens the request detail (the Requisições pattern).
+    # The Progresso por atividade table: same shell, header and rows.
+    assert '<table class="table-progresso aluno-req-table">' in page
+    # A row, and its status pill, open the request in the Requisições window.
     for req_id in rows:
-        assert re.search(rf'<a href="/admin/requisicao/{req_id}" class="badge status-badge status-pill '
-                         r'status-positive" title="Ver requisição">Deferida</a>', page), req_id
+        target = f"/admin/requisicoes?req_id={req_id}&amp;open_view=1"
+        assert f'<tr data-req-id="{req_id}" data-href="{target}" tabindex="0" title="Ver requisição">' in page
+        assert re.search(rf'<a href="{re.escape(target)}" class="badge status-badge status-pill '
+                         r'status-positive">Deferida</a>', page), req_id
+    assert "/admin/requisicao/" not in page
 
 
 def test_the_breakdown_is_the_student_progress_breakdown(env):
@@ -100,7 +105,7 @@ def test_rbac_and_editar_unchanged(env):
     no_requests = _create_actor("consultivo", deny_resources=("requisicoes",))
     _login(client, no_requests)
     page = client.get(f"/admin/visualizar_aluno/{usuario_id}").get_data(as_text=True)
-    assert len(_request_rows(page)) == 2 and "/admin/requisicao/" not in page
+    assert len(_request_rows(page)) == 2 and "?req_id=" not in page and ' data-href="' not in page
     denied = _create_actor("consultivo", deny_resources=("alunos",))
     _login(client, denied)
     response = client.get(f"/admin/visualizar_aluno/{usuario_id}")
@@ -144,6 +149,32 @@ def test_the_overview_holds_from_phone_to_desktop(workspace):
                 for left, right in zip(row, row[1:]):
                     assert left["right"] <= right["left"] + 0.5, (width, left, right)
             assert geo["pageOverflow"] <= 0, (width, geo)
+        assert session.evaluate("window.__errors || []") == []
+    finally:
+        session.close()
+
+
+@browser_only
+def test_a_request_row_opens_that_request_in_the_requisicoes_window(workspace):
+    client = workspace["client"]
+    from tests.canonical_matrix_test_support import login_admin
+    from tests.canonical_request_test_support import create_admin_request, student_identity
+    login_admin(client)
+    create_admin_request(client, name="Seminário de segurança operacional em aeródromos regionais")
+    usuario_id = student_identity()["usuario_id"]
+    session = Session(client, BINARY, workspace["downloads"], workspace["base_url"])
+    try:
+        session.goto(f"/admin/visualizar_aluno/{usuario_id}")
+        req_id = session.evaluate("document.querySelector('.aluno-req-table tbody tr').getAttribute('data-req-id')")
+        session.evaluate("window.__leaving = true; "
+                         "document.querySelector('.aluno-req-table tbody tr td:nth-child(4)').click(); true")
+        session.wait_for("!window.__leaving && document.readyState === 'complete'", timeout=20)
+        session.wait_for("document.getElementById('req-modal')?.getAttribute('data-mode') === 'view'"
+                         " && getComputedStyle(document.getElementById('req-modal')).display !== 'none'", timeout=15)
+        assert session.evaluate("location.pathname + location.search") == "/admin/requisicoes"
+        assert session.evaluate("document.getElementById('req-modal').dataset.reqId") == req_id
+        assert session.evaluate("document.querySelector('#req-modal input[name=nome_evento]').value") == (
+            "Seminário de segurança operacional em aeródromos regionais")
         assert session.evaluate("window.__errors || []") == []
     finally:
         session.close()
