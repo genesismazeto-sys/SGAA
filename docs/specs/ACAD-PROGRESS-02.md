@@ -1,6 +1,6 @@
 # SPEC ACAD-PROGRESS-02 — Attainment capped per student and axis (follow-up decision)
 
-Status: FROZEN 2026-12-14
+Status: CLOSED 2026-12-14 (frozen the same day); development branch, not deployed (PROD HOLD); owner visual acceptance pending
 Charter: owner follow-up product decision (2026-12-14, in chat), correcting ACAD-PROGRESS-01 UI-B52:
 "The original charter wording was ambiguous. The intended cap is per student and applicable academic
 axis, not per activity." Smallest cohesive correction, targeted verification, browser demonstration; no
@@ -119,8 +119,8 @@ Local SQLite and Chromium; no PostgreSQL-specific SQL is added.
 
 | # | Goal | Exit evidence | Status |
 |---|---|---|---|
-| 1 | Per-student, per-axis cap across every attainment surface; dialog wording | T1–T4, E-UI, demo | planned |
-| 2 | Close | T0 | planned |
+| 1 | Per-student, per-axis cap across every attainment surface; dialog wording | T1–T4, E-UI, demo | done `c0596ff` |
+| 2 | Close | T0 | done (this close) |
 
 ## 13. Acceptance criteria
 
@@ -142,4 +142,31 @@ None beyond `docs/OPERATING_MODEL.md` §7.
 
 ## 16. Amendments
 
+- A1 (2026-12-14, non-material: placement) — The R1 self-review found the class sums (credited over
+  required per class, the total counting only students with a known requirement) written in the
+  dashboard view; they moved into `app.academic_attainment.summed_attainment`, the percentage into
+  `app.student_hour_progress.credited_pct`, before the slice landed.
+
 ## 17. Closure
+
+- Commits: `11754e7` (freeze), `c0596ff` (slice 1), this close. Development branch, fast-forward
+  pushed; not deployed.
+- Evidence: owner tests (every approved hour counts beyond activity limits; per-axis credit; no
+  compensation between axes or students; unknown out of totals; NA / unknown); Detalhes da turma
+  meter; student dashboard total; admin dashboard aggregates; dialog wording. Mutation probes killed:
+  activity cap restored (3 failures), total uncapped per axis (4), class pooled (2). Regression set
+  388 passed (10 opt-in `--visual` skips). Full suite not triggered (no TEP §5.1 trigger).
+- E-UI (Chromium, Inter, 1440; `D:\SGAA_tmp\acad01\out\ap02`): a student over a 40 h semester limit
+  (30 h approved) asks and confirms 15 h; the administrator confirms and approves; Detalhes da turma,
+  Ver Aluno (AAC 125, Geral 64 %) and the student dashboard (125/160 h, 78 %) count all 15 h; the
+  PPA-T11 dashboard card reads AAC 66 %, AEU 57 %, Total 63 %, matching an independent per-student
+  count (pooled hours would read 71 / 61 / 68 %).
+- R1 self-review against A–E: A runtime outside §1 unchanged (hours shown, populations,
+  applicability flags, UI-B51 semantics); B no route / RBAC / CSRF change; C scope as §6; D one
+  arithmetic owner (A1 repaired the one lapse); E tests fail on each defect (probes above).
+  `docs/ENGINEERING_STANDARDS.md` §13: 1–11 yes, 12 not applicable.
+- Findings for the owner, not changed: the admin dashboard shows a class whose Matrix is unknown (no
+  Matrix) as "N/A" -- its applicability flags come from the class Matrix (E2), so unknown reads as
+  NA there; and E3 (§15). The dashboard now resolves each student's effective Matrix (one query per
+  student, the offered axes once per Matrix), as Detalhes da turma does per class.
+- Acceptance: AC1–AC5 met; owner visual acceptance pending.

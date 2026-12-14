@@ -268,6 +268,11 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   review FAIL -> repaired -> PASS; E-PG2 / E-PG1 on PostgreSQL 15). No schema change. Owner visual
   acceptance of UI-B51…B56 pending; local review instance `D:\SGAA_tmp\acad01` (`serve.py 5201`).
   Findings left for the owner are listed in the SPEC's §17.
+- ACAD-PROGRESS-02 (`docs/specs/ACAD-PROGRESS-02.md`, R1, CLOSED 2026-12-14; development branch,
+  NOT deployed): owner follow-up decision correcting UI-B52 -- every approved hour counts (activity
+  limits are confirmation thresholds only), each student credited up to the AAC / AEU requirement, no
+  compensation between students or axes, one arithmetic on the student and admin dashboards, Detalhes
+  da turma and Ver Aluno (`c0596ff`). Owner visual acceptance pending.
 - SMOKE-AUTH-01 (2026-11-21 23:37 local; 2026-11-22T02:37Z; operational verification,
   PARTIALLY VERIFIED): the pending authenticated checks of `SMOKE_502B14F` / `SMOKE_227EC51` /
   `SMOKE_107F63E` / `SMOKE_V19` were consolidated into one nonduplicated checklist
