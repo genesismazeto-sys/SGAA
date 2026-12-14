@@ -265,14 +265,29 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   Pendências / Finalizados / completion filters (`4f2d81b`); UI-B56 Ver Aluno academic overview
   (`3891dde`); UI-B51 over-limit submissions and approvals after an explicit confirmation, stale
   confirmations refused server-side, student-row lock and guarded approval UPDATE (`53451eb`; R2
-  review FAIL -> repaired -> PASS; E-PG2 / E-PG1 on PostgreSQL 15). No schema change. Owner visual
-  acceptance of UI-B51…B56 pending; local review instance `D:\SGAA_tmp\acad01` (`serve.py 5201`).
+  review FAIL -> repaired -> PASS; E-PG2 / E-PG1 on PostgreSQL 15). No schema change. Owner functional
+  and visual acceptance of UI-B51…B56 PASS 2026-12-14; local review instance `D:\SGAA_tmp\acad01` (`serve.py 5201`).
   Findings left for the owner are listed in the SPEC's §17.
 - ACAD-PROGRESS-02 (`docs/specs/ACAD-PROGRESS-02.md`, R1, CLOSED 2026-12-14; development branch,
   NOT deployed): owner follow-up decision correcting UI-B52 -- every approved hour counts (activity
   limits are confirmation thresholds only), each student credited up to the AAC / AEU requirement, no
   compensation between students or axes, one arithmetic on the student and admin dashboards, Detalhes
-  da turma and Ver Aluno (`c0596ff`). Owner visual acceptance pending.
+  da turma and Ver Aluno (`c0596ff`). Owner functional and visual acceptance PASS 2026-12-14.
+- ACAD-PROGRESS-03 (`docs/specs/ACAD-PROGRESS-03.md`, R2, CLOSED 2026-12-14; development branch,
+  NOT deployed, PROD HOLD): pre-release corrections (`0c8e2cc`) -- one hours parser refusing
+  non-finite values on every submission, edit and approval path; batched Matrix resolution on the
+  dashboards; NA / unknown / inconsistent kept apart; Admin Requisições fits 1440 px; "Total AEU";
+  olive partial-approval button. R2 FAIL (2 material) -> repaired -> targeted R2 re-review PASS.
+  Targeted regression 126 modules sequential and isolated: 1 pre-existing failure left (SPEC §15 D1).
+- Workstation SQLite custody incident H4 (2026-12-14T20:26Z, during ACAD-PROGRESS-03 review): a
+  scratch pytest plugin outside `tests/` imported `app` before the test isolation and migrated the
+  repository `database.db` v12 -> v20, adding the suite's synthetic root admin. Owner decision: the
+  v20 file is NOT accepted as the rollback asset; it is preserved as is (no migration, restore,
+  overwrite or deletion) pending explicit owner authorization. The pre-incident file is proven
+  byte-identical (SHA-256 `e458a9f7…`, recorded by the root guard) to the custody copy
+  `D:\SGAA_CUSTODY\mp3-cutover\frozen\database.db` (GR1 / C3 / C4 source), which is intact. The
+  ledger, the governed daily task, PROD and the C14 qualifying window are unaffected. Value-free record:
+  `D:\SGAA_tmp\rc03\recon\RECONCILIATION.md`.
 - SMOKE-AUTH-01 (2026-11-21 23:37 local; 2026-11-22T02:37Z; operational verification,
   PARTIALLY VERIFIED): the pending authenticated checks of `SMOKE_502B14F` / `SMOKE_227EC51` /
   `SMOKE_107F63E` / `SMOKE_V19` were consolidated into one nonduplicated checklist

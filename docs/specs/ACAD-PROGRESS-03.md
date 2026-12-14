@@ -1,6 +1,6 @@
 # SPEC ACAD-PROGRESS-03 — Pre-release corrections after owner acceptance
 
-Status: FROZEN 2026-12-14
+Status: CLOSED 2026-12-14 (development branch, not deployed; PROD HOLD)
 Charter: owner message (2026-12-14, in chat): "Owner functional and visual acceptance: PASS for UI-B51
 through UI-B56, including ACAD-PROGRESS-02. Complete the remaining pre-release corrections" — the six
 items of §1. Reconcile HEAD first; do not repeat corrections already implemented; preserve accepted
@@ -101,10 +101,10 @@ the batched resolver on real PostgreSQL. Mutation probes on the parser, the batc
 
 | # | Slice | Evidence | Status |
 |---|---|---|---|
-| 1 | Hours parser on every path | route tests, probe | planned |
-| 2 | Batched Matrix resolution; NA / unknown / inconsistent states | owner + render tests, E-PG | planned |
-| 3 | Requisições fit at 1440; Total AEU; olive partial button | browser, render tests | planned |
-| 4 | Owner acceptance records and close | T0 | planned |
+| 1 | Hours parser on every path | route tests, probe | done `0c8e2cc` |
+| 2 | Batched Matrix resolution; NA / unknown / inconsistent states | owner + render tests, E-PG | done `0c8e2cc` |
+| 3 | Requisições fit at 1440; Total AEU; olive partial button | browser, render tests | done `0c8e2cc` |
+| 4 | Owner acceptance records and close | T0 | done (this close) |
 
 ## 13. Acceptance criteria
 
@@ -154,3 +154,36 @@ None beyond the operating model.
   `3891dde`; no runtime change.
 
 ## 17. Closure
+
+- Commits: `3be06fd` (freeze), `0c8e2cc` (slices 1-3), this close (slice 4: owner acceptance of
+  UI-B51..B56 PASS 2026-12-14 recorded in the backlog, the SPEC index and `PROJECT_STATE.md`).
+  Development branch, fast-forward pushed; not deployed (PROD HOLD).
+- Evidence before the fix: admin create stored `inf` / `1e309` and failed on `nan`; student create
+  stored `inf` and returned 500 on `abc`; student edit ignored `abc`; Requisições scrolled sideways at
+  1440 px (1347 / 1106).
+- AC1: `tests/test_request_hours_acad03.py` (23). AC2-AC3: `tests/test_progress_states_acad03.py` (6),
+  `tests/test_aluno_dashboard_hour_axes.py` (10), E-PG `tests/test_student_matrix_batch_real_pg.py`
+  (2, PostgreSQL 15). AC4-AC6: `tests/test_requisicoes_columns_ui_b53.py`, render tests. Mutation
+  probes killed: parser without `isfinite` (12), per-student resolver (1), inconsistent read as NA (3),
+  admin unknown flag off (1), resolver without curso match (1), without `turma_id IS NULL` (1), old
+  partial class (1), "Total AE" (1).
+- E-UI (Chromium, Inter, `D:\SGAA_tmp\rc03\out`): Requisições at 1440 doc overflow 0, list 1106 / 1106,
+  1920 at maximums, 1280 scrolls with Status pinned; partial button olive idle and pressed, Devolver
+  amber; student dashboard "Matriz inconsistente"; admin dashboard dash for missing / inconsistent
+  Matrix; Detalhes da turma "Total AEU".
+- AC7: targeted regression, 126 modules, one isolated pytest process each (APP_* paths and TEMP on
+  disposable scratch, isolation asserted first, project fingerprint checked after every module):
+  1,778 passed, 52 skipped, 3 failed -> two guards repaired (A3, A6; rerun 25 passed), one
+  pre-existing (D1, fails at `3be06fd` and at PROD `4d51b0b`). Full suite not triggered (no TEP §5.1
+  trigger).
+- R2: independent review FAIL (M1 guards pinning old minimums; M2 unrecorded message change) ->
+  repaired (A1, A3) -> targeted R2 re-review PASS on both, non-material notes recorded (A1, A3, A5) and
+  the empty / whitespace edit cases added to the tests.
+- Custody incident H4 during the first review: a scratch plugin outside `tests/` migrated the
+  repository `database.db` (v12 -> v20, synthetic root admin added). Preserved as is by owner order;
+  the custody frozen source is intact and the C14 contract unaffected (`PROJECT_STATE.md`). Reviewer
+  briefs now carry the isolation fence used for AC7.
+- R1 self-review: no schema, route, RBAC or CSRF change; academic rules (ACAD-PROGRESS-02) and stored
+  hours unchanged (E2); accepted layouts kept except the declared 1440 fit (A3, A5).
+  `docs/ENGINEERING_STANDARDS.md` §13: 1-11 yes, 12 not applicable.
+- Acceptance: AC1-AC7 met; release readiness: code ready for a GF1 qualification, PROD HOLD.
