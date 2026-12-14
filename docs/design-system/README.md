@@ -844,6 +844,27 @@ the sidebar) the values go three per row, label over value. Enforced by the
 header-geometry tests of `tests/test_academic_attainment_ui_b52_b55.py` and
 `tests/test_student_overview_ui_b56.py`.
 
+### 2.12 Over-limit confirmation dialog (ACAD-PROGRESS-01, UI-B51)
+
+Going past an activity's semester or total limit asks first, in one dialog for
+both actors: `components/limit_confirmation_dialog.html`
+(`limit_confirmation_dialog('admin' | 'aluno')`) on the shared modal contract
+(`components/modal.css`), filled and resolved by `static/js/request-limit-confirm.js`
+(`window.confirmLimitExcess(confirmation)` → `true` / `false`). The notice is the
+DS alert palette's yellow banner (`--alert-yellow-*`, text `--alert-text`); each
+applicable limit is a bordered block of figures (Já aprovadas, Solicitadas, A
+deferir for the administrator, Total projetado, Excedente) -- one row of five
+at 600 px, two columns on a phone. Buttons follow the compact-dialog rule:
+centred, Cancelar first and focused, the primary confirm rightmost; full width
+on a phone. Cancelar, Escape and the backdrop resolve `false` and touch nothing
+on the page underneath. When the server sends a student's form back for a missing or
+stale confirmation, the dialog opens with the current figures and its primary
+reads just "Confirmar": it records the confirmation without sending, since the
+re-rendered form starts without its attachments -- the student re-attaches and
+sends with Enviar. Styles live with the rejection dialog in
+`modern-style.css` (`.limit-confirmation`, `.limit-line`, `.limit-figures`).
+Enforced by the geometry checks of `tests/test_request_limit_confirmation_ui_b51.py`.
+
 ---
 
 ## 3. The button contract

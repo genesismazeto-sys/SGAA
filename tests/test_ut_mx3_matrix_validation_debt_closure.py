@@ -332,7 +332,8 @@ def test_student_matrix_error_catalog_delta_is_exact_and_bounded():
     governance.catalog_keys_before_status_display(
     governance.catalog_keys_before_email_flag_dismissal(
     governance.catalog_keys_before_email_quick_actions(
-    governance.catalog_keys_before_request_name_column(catalog))))))))))
+    governance.catalog_keys_before_request_name_column(
+    governance.catalog_keys_before_limit_confirmation(catalog)))))))))))
                                         )
                                     )
                                 )

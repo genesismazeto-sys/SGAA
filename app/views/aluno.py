@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import io
 import json
+import math
 import os
 import re
 from typing import Any
@@ -56,8 +57,10 @@ from app.student_matrix import (
 )
 from app.versioning.request_history import (
     APPROVED_STATUSES,
+    HistoricalRequestAuthorityError,
     SnapshotProcessingAuthority,
     filter_historical_request_rows,
+    list_approved_request_history,
     list_exact_matrix_activity_catalogue,
     read_historical_request,
     read_request_presentation,
@@ -149,6 +152,12 @@ from app.web.pagination import get_pagination, wants_pagination
 from app.versioning import (
     prepare_versioned_requisicao_snapshot,
     RequisicaoSnapshotError,
+)
+from app.versioning.snapshots import read_requisicao_snapshot_for_processing
+from app.request_limit_assessment import (
+    CONFIRMATION_FIELD,
+    assess_request_hours,
+    needs_confirmation,
 )
 from utils.messages import flash
 
@@ -1450,6 +1459,131 @@ def _submitted_request_init(form, *, keep_activity: bool = True) -> dict[str, An
     }
 
 
+def _snapshot_rule(snapshot_json, versao_id):
+    """The frozen rule of a request snapshot, or ``None`` when it is not valid."""
+    read = read_requisicao_snapshot_for_processing(
+        {"regra_snapshot_json": snapshot_json, "atividade_versao_id": versao_id}
+    )
+    if read.authority is not SnapshotProcessingAuthority.VALID_AUTHORITATIVE_SNAPSHOT:
+        return None
+    return read.rule
+
+
+def _student_limit_assessment(conn, *, aluno_id, rule, data_evento, horas, request_id=None):
+    """UI-B51: the over-limit figures of a student's request (``None``: nothing to assess).
+
+    The preflight and the POST handlers call this one function with the same
+    typed values, so a confirmation made in the dialog matches the POST unless
+    the figures changed in between (another request approved meanwhile, other
+    hours, date or activity): then the POST refuses it as stale. A request is
+    only Pendente after this -- the administrator's approval is assessed again,
+    under the student lock (admin_processar_requisicao).
+    """
+    if rule is None or (rule.limite_semestre is None and rule.limite_total is None):
+        return None
+    try:
+        history = list_approved_request_history(conn, aluno_id=aluno_id)
+    except HistoricalRequestAuthorityError:
+        # Nothing is asked here; the administrator's approval stays
+        # fail-closed on the same history (admin_processar_requisicao).
+        current_app.logger.warning(
+            "UI-B51: approved history unreadable for aluno %s; limit not assessed", aluno_id
+        )
+        return None
+    return assess_request_hours(
+        history,
+        rule,
+        data_evento=data_evento,
+        horas_solicitadas=horas,
+        horas_propostas=horas,
+        exclude_request_id=request_id,
+        identity=request_id if request_id is not None else f"nova:{aluno_id}",
+    )
+
+
+def _limit_date_unreadable(assessment) -> bool:
+    """A semester limit applies but the event date gives no semester to count in."""
+    return assessment is not None and assessment.semester_unknown
+
+
+def _limit_confirmation_refused(assessment) -> dict[str, Any] | None:
+    """The dialog payload when the POST lacks a matching confirmation, else ``None``."""
+    posted = request.form.get(CONFIRMATION_FIELD)
+    if assessment is None or not needs_confirmation(assessment, posted):
+        return None
+    return {**assessment.as_dict(), "stale": bool(str(posted or "").strip())}
+
+
+@bp_aluno.route("/aluno/requisicoes/limites", methods=["POST"])
+@aluno_required
+def aluno_limites_requisicao():
+    """UI-B51 preflight: would these typed values go past the activity's limits?
+
+    JSON in: ``atividade_versao_id``, ``data_evento``, ``horas_solicitadas`` and,
+    editing, the student's own ``requisicao_id``. JSON out: the assessment
+    (``exceeded``, ``lines``, ``fingerprint``). Reads only; nothing is stored.
+    The POST handlers assess again and refuse a missing or stale confirmation.
+    """
+    conn = get_db_connection()
+    usuario_id = session["user_id"]
+    payload = request.get_json(silent=True) or {}
+    arow = conn.execute("SELECT id FROM alunos WHERE usuario_id = ?", (usuario_id,)).fetchone()
+    if not arow:
+        return jsonify({"ok": False}), 404
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False}), 422
+    aluno_id = arow["id"]
+    versao_id = _optional_int(payload.get("atividade_versao_id"))
+    request_id = _optional_int(payload.get("requisicao_id"))
+    stored = None
+    if request_id is not None:
+        stored = conn.execute(
+            "SELECT id, atividade_versao_id, regra_snapshot_json, data_evento FROM requisicoes"
+            " WHERE id = ? AND aluno_id = ?",
+            (request_id, aluno_id),
+        ).fetchone()
+        if stored is None:
+            return jsonify({"ok": False}), 404
+    try:
+        horas = float(payload.get("horas_solicitadas"))
+    except (TypeError, ValueError):
+        horas = None
+    if horas is not None and not math.isfinite(horas):
+        horas = None
+    if versao_id is None or horas is None or horas < 0 or not _is_activity_allowed_for_usuario(
+        conn, usuario_id, versao_id,
+        current_activity_id=stored["atividade_versao_id"] if stored is not None else None,
+    ):
+        return jsonify({"ok": False}), 422
+    if stored is not None and versao_id == stored["atividade_versao_id"]:
+        rule = _snapshot_rule(stored["regra_snapshot_json"], stored["atividade_versao_id"])
+    else:
+        try:
+            prepared = prepare_versioned_requisicao_snapshot(
+                conn, flow_origin="aluno_create", aluno_id=aluno_id, atividade_versao_id=versao_id
+            )
+        except RequisicaoSnapshotError:
+            return jsonify({"ok": False}), 422
+        rule = _snapshot_rule(prepared.snapshot_json, prepared.atividade_versao_id)
+    # The date the POST will assess: a new request's as typed; an edit's as
+    # it will be saved (an unreadable one keeps the stored date).
+    if stored is not None:
+        data_evento = _parse_edit_date(payload.get("data_evento")) or stored["data_evento"]
+    else:
+        data_evento = payload.get("data_evento")
+    assessment = _student_limit_assessment(
+        conn,
+        aluno_id=aluno_id,
+        rule=rule,
+        data_evento=data_evento,
+        horas=horas,
+        request_id=request_id,
+    )
+    if assessment is None:
+        return jsonify({"ok": True, "exceeded": False, "lines": [], "fingerprint": ""})
+    return jsonify({"ok": True, **assessment.as_dict()})
+
+
 @bp_aluno.route("/aluno/nova-requisicao", methods=["GET", "POST"])
 @bp_aluno.route("/aluno/nova_requisicao", methods=["GET", "POST"])
 @aluno_required
@@ -1545,6 +1679,35 @@ def aluno_nova_requisicao():
                 aluno_id=aluno_id,
                 atividade_versao_id=versao_id,
             )
+            # UI-B51: past a limit, only with the confirmation of these figures.
+            limit_assessment = _student_limit_assessment(
+                conn,
+                aluno_id=aluno_id,
+                rule=_snapshot_rule(prepared_snapshot.snapshot_json, prepared_snapshot.atividade_versao_id),
+                data_evento=data_evento,
+                horas=horas_solicitadas,
+            )
+            if _limit_date_unreadable(limit_assessment):
+                flash("Informe uma data válida para o evento.", "error")
+                return render_template(
+                    "aluno_nova_requisicao.html",
+                    atividades=atividades,
+                    tipo_atual=tipo_inicial,
+                    init=_submitted_request_init(request.form),
+                    comprovantes_operation_id=new_comprovante_operation_id(),
+                    comprovantes_submission_id=documents.issue_submission(session, usuario_id),
+                ), 422
+            limit_confirmation = _limit_confirmation_refused(limit_assessment)
+            if limit_confirmation is not None:
+                return render_template(
+                    "aluno_nova_requisicao.html",
+                    atividades=atividades,
+                    tipo_atual=tipo_inicial,
+                    init=_submitted_request_init(request.form),
+                    comprovantes_operation_id=new_comprovante_operation_id(),
+                    comprovantes_submission_id=documents.issue_submission(session, usuario_id),
+                    limit_confirmation=limit_confirmation,
+                ), 409
             turma_snapshot = capture_student_turma_snapshot(conn, aluno_id)
             # One transaction: the request row and every canonical attachment.
             with write_transaction(conn):
@@ -1661,6 +1824,7 @@ def _render_request_form(
     retificacao,
     anexos,
     status: int = 200,
+    limit_confirmation: dict[str, Any] | None = None,
 ):
     """The request form in edit or read-only mode.
 
@@ -1698,6 +1862,7 @@ def _render_request_form(
         comprovantes_operation_id=new_comprovante_operation_id(),
         comprovantes_submission_id=documents.issue_submission(session, user_id),
         requisicao_id=(None if readonly else req_id),
+        limit_confirmation=(None if readonly else limit_confirmation),
     ), status
 
 
@@ -1865,7 +2030,8 @@ def _save_student_request_edit(conn, *, req_id: int, aluno_id: int, return_days:
     """
     user_id = int(session["user_id"])
     rec = conn.execute(
-        "SELECT id, status, data_processamento, observacao, atividade_versao_id, regra_snapshot_json "
+        "SELECT id, status, data_processamento, observacao, atividade_versao_id, regra_snapshot_json, "
+        "data_evento, horas_solicitadas "
         "FROM requisicoes WHERE id=? AND aluno_id=?",
         (req_id, aluno_id),
     ).fetchone()
@@ -1878,7 +2044,7 @@ def _save_student_request_edit(conn, *, req_id: int, aluno_id: int, return_days:
         _flash_edit_closed()
         return redirect(_aluno_url("aluno_requisicao_detalhe", req_id=req_id, view=1))
 
-    def form_again(*, activity: str = "submitted", status: int = 200, stored=rec):
+    def form_again(*, activity: str = "submitted", status: int = 200, stored=rec, limit_confirmation=None):
         """The form again with what was entered; ``activity`` picks the selection.
 
         ``submitted`` keeps the student's choice, ``stored`` shows the
@@ -1900,6 +2066,7 @@ def _save_student_request_edit(conn, *, req_id: int, aluno_id: int, return_days:
             ),
             anexos=_request_anexos(conn, req_id),
             status=status,
+            limit_confirmation=limit_confirmation,
         )
 
     horas_raw = request.form.get("horas_solicitadas")
@@ -1907,6 +2074,10 @@ def _save_student_request_edit(conn, *, req_id: int, aluno_id: int, return_days:
         horas_solicitadas = float(horas_raw) if horas_raw not in (None, "") else None
     except ValueError:
         horas_solicitadas = None
+    if horas_solicitadas is not None and not math.isfinite(horas_solicitadas):
+        # NaN / inf would pass every limit comparison and be stored as hours.
+        flash("Falha ao atualizar requisição.", "error")
+        return form_again(status=422)
     # UI-C09 (student sibling): an omitted `observacao` keeps the stored
     # one; only a submitted field is written (submitted empty clears it).
     edit = StudentRequestEdit(
@@ -1940,6 +2111,28 @@ def _save_student_request_edit(conn, *, req_id: int, aluno_id: int, return_days:
     if documents.has_file_parts(request.files):
         flash(DIRECT_UPLOAD_REQUIRED_MESSAGE, "error")
         return form_again(status=415)
+    # UI-B51: past a limit, only with the confirmation of these figures --
+    # assessed by the rule the request will carry (a new activity's fresh
+    # snapshot, else the frozen one), the hours and the date as they will be
+    # saved (an unreadable date keeps the stored one: StudentRequestEdit).
+    if reclassification is not None:
+        edited_rule = _snapshot_rule(reclassification.snapshot_json, reclassification.to_version_id)
+    else:
+        edited_rule = _snapshot_rule(rec["regra_snapshot_json"], rec["atividade_versao_id"])
+    limit_assessment = _student_limit_assessment(
+        conn,
+        aluno_id=aluno_id,
+        rule=edited_rule,
+        data_evento=edit.data_evento or rec["data_evento"],
+        horas=horas_solicitadas if horas_solicitadas is not None else rec["horas_solicitadas"],
+        request_id=int(req_id),
+    )
+    if _limit_date_unreadable(limit_assessment):
+        flash("Informe uma data válida para o evento.", "error")
+        return form_again(status=422)
+    limit_confirmation = _limit_confirmation_refused(limit_assessment)
+    if limit_confirmation is not None:
+        return form_again(status=409, limit_confirmation=limit_confirmation)
     intent_ids = documents.submitted_intent_ids(request.form)
     submission_id = (request.form.get(documents.SUBMISSION_FIELD) or "").strip()
     # UI-B23: only explicitly submitted ids are removed -- an omitted list

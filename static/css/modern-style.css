@@ -450,6 +450,41 @@ body{
   .rejection-decision .modal-footer{ flex-direction:column; align-items:stretch; }
 }
 
+/* Over-limit confirmation dialog (components/limit_confirmation_dialog.html,
+   UI-B51): the administrator's decision and the student's request ask before
+   going past an activity's limit. Same shared modal contract and padding as
+   the rejection dialog; the notice is the DS alert palette's yellow (warning)
+   banner, each limit a bordered block of figures: one row of five at 600px
+   (the administrator sees A deferir too), two columns on a phone. */
+.limit-confirmation .modal-card{ width:min(600px, calc(100vw - 32px)); max-height:90vh; }
+.limit-confirmation .modal-header{ padding:16px 20px 4px; }
+.limit-confirmation .modal-body{ padding:8px 20px; color:var(--text-secondary); line-height:1.45; display:grid; gap:10px; }
+.limit-confirmation .modal-footer{ padding:12px 20px 16px; }
+.limit-confirmation-notice{
+  display:flex; align-items:flex-start; gap:8px;
+  padding:10px 12px;
+  border:1px solid var(--alert-yellow-border); border-radius:var(--radius);
+  background:var(--alert-yellow-bg); color:var(--alert-text);
+}
+.limit-confirmation-notice-icon{ flex:0 0 auto; width:18px; height:18px; }
+.limit-confirmation-notice p,
+.limit-confirmation-note{
+  margin:0; font-size:var(--font-size-small); line-height:18px;
+  text-align:justify; text-align-last:start;
+}
+.limit-confirmation-notice p{ font-weight:500; }
+.limit-confirmation-lines{ display:grid; gap:8px; }
+.limit-line{ border:1px solid var(--border); border-radius:var(--radius); padding:10px 12px; }
+.limit-line h4{
+  display:flex; justify-content:space-between; gap:12px;
+  margin:0 0 8px; font-size:14px; font-weight:600; color:var(--text-primary);
+}
+.limit-line-value{ font-variant-numeric:tabular-nums; white-space:nowrap; }
+.limit-figures{ display:grid; grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:6px 12px; margin:0; }
+.limit-figures dt{ font-size:12px; color:var(--text-secondary); }
+.limit-figures dd{ margin:0; font-weight:600; color:var(--text-primary); font-variant-numeric:tabular-nums; }
+.limit-line.is-exceeded{ border-color:var(--alert-yellow-border); }
+
 /* Disabled — canonical Design System state for any .btn. Owned here with the
    rest of the button contract so a disabled primary keeps its primary identity
    while clearly reading as inactive (no hover shift, not-allowed cursor). */

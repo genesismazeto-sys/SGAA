@@ -910,6 +910,13 @@
       "rule": "/aluno/requisicoes/<int:req_id>"
     },
     {
+      "endpoint": "aluno.aluno_limites_requisicao",
+      "methods": [
+        "POST"
+      ],
+      "rule": "/aluno/requisicoes/limites"
+    },
+    {
       "endpoint": "auth_callback",
       "methods": [
         "GET"

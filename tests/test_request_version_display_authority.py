@@ -60,25 +60,30 @@ def _canonical_number(version_id):
 
 
 #: Page text that carries no version label but may happen to contain "v3" / "v4":
-#: the static-asset cache-busting query (``?v=20261120-doc-guidance-v4``) and the
-#: random CSRF token (meta tag and hidden inputs).
+#: the static-asset cache-busting query (``?v=20261120-doc-guidance-v4``), the
+#: random CSRF token (meta tag and hidden inputs) and SVG path data
+#: (``d="M12 8v4"`` in the shared alert icon, UI-B51's limit dialog).
 _VOLATILE_TEXT = (
     re.compile(r'\?v=[^"\'\s>]*'),
     re.compile(r'(<[^>]*csrf[^>]*?(?:content|value)=")[^"]*'),
+    re.compile(r'(<path\b[^>]*?\sd=")[^"]*'),
 )
 
 
 def _without_volatile_text(html):
     """``html`` with only those carriers emptied, so a version label still shows everywhere else."""
     html = _VOLATILE_TEXT[0].sub("", html)
-    return _VOLATILE_TEXT[1].sub(r"\1", html)
+    html = _VOLATILE_TEXT[1].sub(r"\1", html)
+    return _VOLATILE_TEXT[2].sub(r"\1", html)
 
 
 def test_the_volatile_text_scrub_keeps_every_version_label():
     page = ('<meta name="csrf-token" content="Iv4x"><link href="/static/a.css?v=20261120-doc-guidance-v4">'
-            '<input type="hidden" name="csrf_token" value="v3v4"><span title="v4">v4</span>')
+            '<input type="hidden" name="csrf_token" value="v3v4"><svg><path d="M12 8v4" /></svg>'
+            '<span title="v4">v4</span>')
     scrubbed = _without_volatile_text(page)
     assert "Iv4x" not in scrubbed and "doc-guidance-v4" not in scrubbed and "v3v4" not in scrubbed
+    assert "8v4" not in scrubbed
     assert '<span title="v4">v4</span>' in scrubbed
 
 

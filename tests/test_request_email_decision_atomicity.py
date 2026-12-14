@@ -111,29 +111,52 @@ def test_a_raising_record_call_leaves_nothing_committed(monkeypatch):
     ).fetchone()[0] == "Pendente"
 
 
-def test_handler_records_the_event_before_it_commits():
-    """Static ordering guard on the canonical handler.
+def _decision_atomicity_violations(source: str) -> list[str]:
+    """Where the handler's decision would stop being one transaction.
 
-    If a future edit moves ``conn.commit()`` above ``record_final_decision_event``
-    the two would stop being atomic while every behavioural test still passed,
-    because the handler would simply be running two transactions.
+    UI-B51: the handler commits through ``with write_transaction(conn):``. The
+    decision UPDATE and the generation it creates (or supersedes) must all sit
+    inside that block, and the handler must never commit by hand.
+    """
+    violations = []
+    with_at = source.find("with write_transaction(conn):")
+    if with_at == -1:
+        return ["the decision is not written inside write_transaction"]
+    block_end = source.find("\n        except ", with_at)
+    block = source[with_at:block_end if block_end != -1 else len(source)]
+    for needle in ("UPDATE requisicoes SET", "record_final_decision_event", "supersede_pending_event"):
+        if needle not in block:
+            violations.append(f"{needle} runs outside the write transaction")
+    if "conn.commit()" in source:
+        violations.append("the handler commits by hand")
+    return violations
+
+
+def test_handler_records_the_event_inside_the_decision_transaction():
+    """Static guard on the canonical handler.
+
+    If a future edit moved the generation out of the decision's transaction
+    (or committed in between), the two would stop being atomic while every
+    behavioural test still passed, because the handler would simply be running
+    two transactions.
     """
     import inspect
 
     source = inspect.getsource(requisicoes_view.admin_processar_requisicao)
-    tail = source.split("UPDATE requisicoes SET")[-1]
-    record_at = tail.find("record_final_decision_event")
-    supersede_at = tail.find("supersede_pending_event")
-    commit_at = tail.find("conn.commit()")
+    assert _decision_atomicity_violations(source) == []
 
-    assert record_at != -1, "the explicit decision path must create a generation"
-    assert supersede_at != -1, "reabrir must supersede the pending generation"
-    assert commit_at != -1
-    assert record_at < commit_at, (
-        "record_final_decision_event must run BEFORE conn.commit() so the "
-        "decision and its pending generation share one transaction"
-    )
-    assert supersede_at < commit_at
+
+def test_the_atomicity_guard_catches_a_split_transaction():
+    """Negative controls: the guard is not vacuous."""
+    import inspect
+
+    source = inspect.getsource(requisicoes_view.admin_processar_requisicao)
+    moved = source.replace("record_final_decision_event(", "_moved_out(", 1) + (
+        "\n        record_final_decision_event(conn)\n")
+    assert "record_final_decision_event runs outside the write transaction" in _decision_atomicity_violations(moved)
+    assert "the handler commits by hand" in _decision_atomicity_violations(source + "\n        conn.commit()\n")
+    assert _decision_atomicity_violations(source.replace("with write_transaction(conn):", "if True:")) == [
+        "the decision is not written inside write_transaction"]
 
 
 def test_decision_without_student_commits_without_a_generation():

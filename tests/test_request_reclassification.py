@@ -461,7 +461,8 @@ def test_a_decision_is_refused_on_a_classification_the_administrator_did_not_see
 
 def test_a_correction_committed_during_the_decision_refuses_it(env, monkeypatch):
     # Inside one POST: the limits were checked on A, then A became B.
-    from app.views.admin import requisicoes as admin_requisicoes
+    # (UI-B51: the approval reads the history in its owner, under the lock.)
+    from app import request_limit_assessment as admin_requisicoes
 
     request_id = _create(env, "R14 decisão em voo", document=False)
     row = _row(request_id)

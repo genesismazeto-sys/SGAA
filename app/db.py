@@ -507,6 +507,30 @@ def lock_admin_arquivo(connection, arquivo_id: int) -> bool:
     return row is not None
 
 
+def lock_student_requests(connection, aluno_id: int) -> bool:
+    """Serialize the approval decisions of one student's requests (PostgreSQL).
+
+    UI-B51: a decision reads the student's approved hours, assesses the
+    request against its frozen limits and writes -- two approvals of the same
+    student must not both read the hours before either writes. The decision
+    takes this lock on the student row FIRST, then re-reads the request and
+    the history, then updates the request row (lock order: student, request).
+    A second decision waits, then sees the first one's hours: a confirmation
+    made against the old figures no longer matches. ``FOR NO KEY UPDATE``
+    conflicts with itself and leaves the foreign-key ``KEY SHARE`` checks of
+    request inserts free. SQLite needs no explicit lock: ``BEGIN IMMEDIATE``
+    already serializes the whole database. A missing row is the caller's
+    refusal.
+    """
+    if database_engine(connection) != _BACKEND_POSTGRES:
+        return True
+    row = connection.execute(
+        "SELECT id FROM alunos WHERE id = ? FOR NO KEY UPDATE",
+        (int(aluno_id),),
+    ).fetchone()
+    return row is not None
+
+
 def lock_requisicao_arquivo(connection, attachment_id: int) -> bool:
     """Lock one ``requisicao_arquivos`` row against concurrent custody changes (PostgreSQL).
 

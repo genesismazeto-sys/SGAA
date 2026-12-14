@@ -1,0 +1,39 @@
+{#- UI-B51: the over-limit confirmation. One dialog for the administrator's
+    decision (Requisições modal and processing page) and the student's
+    request form (new, edit, rectify). app.request_limit_assessment owns the
+    figures; static/js/request-limit-confirm.js fills one block per limit from
+    them and resolves the choice -- Cancelar sends nothing and leaves every
+    typed value and attachment as it was. Needs components/modal.css.
+    actor: 'admin' (shows the hours to approve, confirms the decision) or
+    'aluno' (confirms sending the request). -#}
+{% from 'components/icons.html' import alert_circle_icon %}
+{% macro limit_confirmation_dialog(actor='admin') %}
+<div id="limit-confirmation-dialog" class="modal-overlay limit-confirmation" data-limit-actor="{{ actor }}" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="limit-confirmation-title" aria-describedby="limit-confirmation-notice">
+    <div class="modal-header">
+      <h3 id="limit-confirmation-title"><i class="lucide" data-lucide="triangle-alert" aria-hidden="true"></i> Limite da atividade excedido</h3>
+    </div>
+    <div class="modal-body">
+      <div class="limit-confirmation-notice" id="limit-confirmation-notice">
+        {{ alert_circle_icon('limit-confirmation-notice-icon') }}
+        {% if actor == 'admin' %}
+        <p data-limit-text="first">As horas a deferir ultrapassam o limite desta atividade. Confira os valores antes de confirmar.</p>
+        {% else %}
+        <p data-limit-text="first">As horas desta requisição ultrapassam o limite desta atividade. Confira os valores antes de enviar.</p>
+        {% endif %}
+        <p data-limit-text="stale" hidden>Os valores mudaram desde a última confirmação. Confira os valores atualizados.</p>
+      </div>
+      <div class="limit-confirmation-lines" data-limit-lines></div>
+      {% if actor == 'admin' %}
+      <p class="limit-confirmation-note">As horas confirmadas são registradas como informadas, sem corte. O progresso do aluno considera apenas as horas dentro dos limites.</p>
+      {% else %}
+      <p class="limit-confirmation-note">A requisição é enviada com as horas informadas; a coordenação decide quantas horas deferir. O progresso considera apenas as horas dentro dos limites.</p>
+      {% endif %}
+    </div>
+    <div class="modal-footer btn-row btn-row--center">
+      <button type="button" class="btn" data-limit-choice="cancel">Cancelar</button>
+      <button type="button" class="btn primary" data-limit-choice="confirm">{{ 'Confirmar e deferir' if actor == 'admin' else 'Confirmar e enviar' }}</button>
+    </div>
+  </div>
+</div>
+{% endmacro %}

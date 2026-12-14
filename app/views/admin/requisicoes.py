@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import traceback
 import datetime
@@ -22,6 +23,13 @@ from app.comprovantes import (
     upload_comprovantes,
 )
 from app.db import ensure_turmas_matriz_schema, get_db_connection, write_transaction
+from app.request_limit_assessment import (
+    CONFIRMATION_FIELD,
+    ApprovalEventDateInvalid,
+    ApprovalRequestChanged,
+    LimitConfirmationRequired,
+    assess_approval_under_lock,
+)
 from app.storage import request_documents as documents
 from app.db_maintenance import (
     ensure_matriz_atividade_links_table,
@@ -64,15 +72,9 @@ from app.uploads import _allowed, save_upload
 from app.versioning.request_history import (
     HistoricalRequestAuthorityError,
     filter_historical_request_rows,
-    list_approved_request_history,
     list_exact_matrix_activity_catalogue,
     read_request_activity_option,
     read_request_presentation,
-)
-from app.versioning.request_limits import (
-    approved_hours_for_activity_rule,
-    parse_event_date,
-    semester_label_for_date,
 )
 from app.versioning.snapshots import (
     _build_admin_requisicao_snapshot_diagnostic,
@@ -1295,7 +1297,7 @@ def admin_processar_requisicao(req_id):
         if status == "Deferida Parcialmente":
             try:
                 horas_deferidas = float(horas_deferidas)
-                if horas_deferidas < 0:
+                if horas_deferidas < 0 or not math.isfinite(horas_deferidas):
                     raise ValueError()
             except Exception:
                 flash("Informe um número válido para horas deferidas.", "error")
@@ -1310,8 +1312,12 @@ def admin_processar_requisicao(req_id):
                 flash("Dados do aluno não encontrados.", "error")
                 return _processing_refusal(req_id)
 
-        if status in ["Deferida", "Deferida Parcialmente"]:
-            horas_a_deferir = float(horas_deferidas) if status == "Deferida Parcialmente" else float(requisicao["horas_solicitadas"])
+        # A full approval is assessed on the request's own hours as re-read
+        # under the student lock (None); a partial one on the hours typed.
+        approving = status in ["Deferida", "Deferida Parcialmente"]
+        horas_a_deferir = float(horas_deferidas) if status == "Deferida Parcialmente" else None
+        snapshot_rule = None
+        if approving:
             snapshot_rule = (
                 snapshot_processing.rule
                 if snapshot_processing.authority is SnapshotProcessingAuthority.VALID_AUTHORITATIVE_SNAPSHOT
@@ -1320,57 +1326,6 @@ def admin_processar_requisicao(req_id):
             if snapshot_rule is None:
                 flash(RequisicaoSnapshotError.user_message, "error")
                 return _processing_refusal(req_id)
-            total_limit = snapshot_rule.limite_total
-            semester_limit = snapshot_rule.limite_semestre
-
-            # Canonical limitation authority, shared with the student
-            # dashboard: only approved requests of this exact frozen rule
-            # (activity + axis + limits) participate; the request being
-            # processed is never counted twice; a semester limit uses the
-            # semester of this request's event, not the wall-clock semester.
-            try:
-                historico_aprovado = list_approved_request_history(
-                    conn, aluno_id=requisicao["aluno_id"]
-                )
-            except HistoricalRequestAuthorityError:
-                flash(RequisicaoSnapshotError.user_message, "error")
-                return _processing_refusal(req_id)
-
-            if total_limit is not None:
-                horas_ja_deferidas = approved_hours_for_activity_rule(
-                    historico_aprovado,
-                    atividade_base_id=snapshot_rule.atividade_base_id,
-                    eixo=snapshot_rule.eixo,
-                    limite_semestre=snapshot_rule.limite_semestre,
-                    limite_total=snapshot_rule.limite_total,
-                    exclude_request_id=req_id,
-                )
-
-                if horas_ja_deferidas + horas_a_deferir > total_limit:
-                    flash(f"Erro: O aluno já possui {horas_ja_deferidas}h nesta atividade. Limite total: {total_limit}h. Máximo a deferir agora: {total_limit - horas_ja_deferidas}h.", "error")
-                    return _processing_refusal(req_id)
-
-            if semester_limit is not None:
-                semestre_evento = semester_label_for_date(
-                    parse_event_date(requisicao["data_evento"])
-                )
-                if semestre_evento is None:
-                    flash("Informe uma data válida para o evento.", "error")
-                    return _processing_refusal(req_id)
-
-                horas_ja_deferidas_semestre = approved_hours_for_activity_rule(
-                    historico_aprovado,
-                    atividade_base_id=snapshot_rule.atividade_base_id,
-                    eixo=snapshot_rule.eixo,
-                    limite_semestre=snapshot_rule.limite_semestre,
-                    limite_total=snapshot_rule.limite_total,
-                    semester_label=semestre_evento,
-                    exclude_request_id=req_id,
-                )
-
-                if horas_ja_deferidas_semestre + horas_a_deferir > semester_limit:
-                    flash(f"Erro: Já possui {horas_ja_deferidas_semestre}h neste semestre. Limite semestral: {semester_limit}h. Máximo agora: {semester_limit - horas_ja_deferidas_semestre}h.", "error")
-                    return _processing_refusal(req_id)
 
         if status != "Deferida Parcialmente":
             horas_deferidas = None
@@ -1410,29 +1365,87 @@ def admin_processar_requisicao(req_id):
         # committed since then refuses the decision instead of moving it to an
         # activity whose limits were never checked.
         params.extend([req_id, requisicao["atividade_versao_id"], requisicao["regra_snapshot_json"]])
-        decided = conn.execute(
-            f"UPDATE requisicoes SET {', '.join(set_parts)} "
-            "WHERE id = ? AND atividade_versao_id = ? AND regra_snapshot_json = ?",
-            params,
-        )
-        if decided.rowcount != 1:
-            conn.rollback()
-            _flash_classification_changed()
+        posted_confirmation = request.form.get(CONFIRMATION_FIELD)
+        try:
+            # UI-B51: an approval is serialized per student and assessed again
+            # under that lock (app.request_limit_assessment): over a limit,
+            # nothing is written until the administrator confirms the figures
+            # shown; hours are recorded as confirmed, never truncated.
+            with write_transaction(conn):
+                guard_sql, guard_params = "", []
+                if approving:
+                    locked = assess_approval_under_lock(
+                        conn,
+                        request_id=req_id,
+                        aluno_id=requisicao["aluno_id"],
+                        atividade_versao_id=requisicao["atividade_versao_id"],
+                        regra_snapshot_json=requisicao["regra_snapshot_json"],
+                        rule=snapshot_rule,
+                        horas_propostas=horas_a_deferir,
+                        posted_confirmation=posted_confirmation,
+                    )
+                    # The hours and date assessed are the ones written.
+                    guard_sql, guard_params = locked.guard_sql, locked.guard_params
+                decided = conn.execute(
+                    f"UPDATE requisicoes SET {', '.join(set_parts)} "
+                    "WHERE id = ? AND atividade_versao_id = ? AND regra_snapshot_json = ?" + guard_sql,
+                    params + guard_params,
+                )
+                if decided.rowcount != 1:
+                    raise ApprovalRequestChanged(edited=bool(guard_sql))
+
+                # RULING 3 -- the ONLY place a notification generation is born. This is
+                # the explicit administrator confirmation path; maintenance transitions
+                # such as auto_indefer_devolvidas never reach here.
+                if status in FINAL_DECISION_STATUSES:
+                    record_final_decision_event(
+                        conn, requisicao_id=req_id, decided_at=data_processamento
+                    )
+                else:
+                    # Reopening/closing withdraws the pending decision. Sent history
+                    # remains immutable; neither transition manufactures an e-mail.
+                    supersede_pending_event(conn, requisicao_id=req_id)
+        except ApprovalRequestChanged as exc:
+            current = conn.execute(
+                "SELECT atividade_versao_id FROM requisicoes WHERE id = ?", (req_id,)
+            ).fetchone()
+            if exc.edited and current is not None and current["atividade_versao_id"] == requisicao["atividade_versao_id"]:
+                # Same activity, other hours or date: the request was edited.
+                flash(
+                    "Esta requisição foi alterada enquanto o formulário estava aberto. "
+                    "Reabra a requisição e confira os dados antes de salvar.",
+                    "error",
+                )
+            else:
+                _flash_classification_changed()
             return _processing_refusal(req_id, 409)
+        except HistoricalRequestAuthorityError:
+            flash(RequisicaoSnapshotError.user_message, "error")
+            return _processing_refusal(req_id)
+        except ApprovalEventDateInvalid:
+            flash("Informe uma data válida para o evento.", "error")
+            return _processing_refusal(req_id)
+        except LimitConfirmationRequired as exc:
+            # Nothing was written. The confirmation dialog explains (first
+            # time or figures changed since the confirmation): no flash.
+            confirmation = {**exc.assessment.as_dict(), "stale": exc.stale}
+            if _is_ajax_request():
+                return jsonify({"ok": False, "limit_confirmation": confirmation}), 409
+            return render_template(
+                "admin_processar_requisicao.html",
+                requisicao=requisicao,
+                anexos=anexos,
+                snapshot_diag=snapshot_diag,
+                snapshot_display_enabled=snapshot_display_enabled,
+                return_response_days=get_return_response_days(conn),
+                limit_confirmation=confirmation,
+                posted_decision={
+                    "status": status,
+                    "horas_deferidas": request.form.get("horas_deferidas") or "",
+                    "observacao": observacao if "observacao" in request.form else None,
+                },
+            ), 409
 
-        # RULING 3 -- the ONLY place a notification generation is born. This is
-        # the explicit administrator confirmation path; maintenance transitions
-        # such as auto_indefer_devolvidas never reach here.
-        if status in FINAL_DECISION_STATUSES:
-            record_final_decision_event(
-                conn, requisicao_id=req_id, decided_at=data_processamento
-            )
-        else:
-            # Reopening/closing withdraws the pending decision. Sent history
-            # remains immutable; neither transition manufactures an e-mail.
-            supersede_pending_event(conn, requisicao_id=req_id)
-
-        conn.commit()
         flash("Requisição processada com sucesso.", "success")
         return redirect(url_for("admin_requisicoes"))
 

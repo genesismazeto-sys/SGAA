@@ -470,7 +470,8 @@ def test_admin_deferment_enforces_the_same_activity_semester_cap(env):
     assert _status(first["id"]) == "Deferida"
 
     second = _create_request(client, student["aluno_id"], 3, "CAP second", today, 10)
-    assert _process(client, second["id"]).status_code == 302
+    # UI-B51: over the cap the decision asks for confirmation; nothing recorded.
+    assert _process(client, second["id"]).status_code == 409
     assert _status(second["id"]) == "Pendente"
 
 
@@ -503,7 +504,7 @@ def test_admin_deferment_semester_is_the_event_semester_not_today(env):
     assert _status(current_req["id"]) == "Deferida"
 
     past_second = _create_request(client, student["aluno_id"], 3, "SEM past 2", past, 10)
-    assert _process(client, past_second["id"]).status_code == 302
+    assert _process(client, past_second["id"]).status_code == 409  # UI-B51: asks first
     assert _status(past_second["id"]) == "Pendente"
 
 
@@ -518,7 +519,7 @@ def test_admin_deferment_uses_frozen_rule_not_live_version(env):
         conn.execute("UPDATE atividade_versao SET limite_semestre=999 WHERE id=3")
         conn.commit()
 
-    assert _process(client, req["id"]).status_code == 302
+    assert _process(client, req["id"]).status_code == 409  # UI-B51: the frozen 20h asks first
     assert _status(req["id"]) == "Pendente"
 
 

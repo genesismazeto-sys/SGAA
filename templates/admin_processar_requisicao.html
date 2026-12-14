@@ -1,4 +1,5 @@
 {% from 'components/rejection_decision_dialog.html' import rejection_decision_dialog %}
+{% from 'components/limit_confirmation_dialog.html' import limit_confirmation_dialog %}
 {% extends "base.html" %}
 {% block title %}Processar Requisição #{{ requisicao.id }}{% endblock %}
 {% block extra_head %}
@@ -76,8 +77,11 @@
     {% endif %}
   </div>
 
-  <form method="post" class="form-grid" id="process-form">
+  <form method="post" class="form-grid" id="process-form" data-limit-confirm>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {#- UI-B51: the fingerprint of the over-limit figures the administrator
+        confirmed (request-limit-confirm.js); the server refuses a stale one. -#}
+    <input type="hidden" name="confirmacao_limite" value="">
     <input type="hidden" name="status" id="status-hidden" required />
     {#- The classification shown on this page: a decision on a request that was
         corrected meanwhile is refused (app.request_reclassification). -#}
@@ -108,7 +112,7 @@
 
     <label>
       <div class="help">Observação</div>
-      <textarea class="input" name="observacao" id="process-observacao" rows="3" placeholder="Comentário opcional...">{{ requisicao.observacao or '' }}</textarea>
+      <textarea class="input" name="observacao" id="process-observacao" rows="3" placeholder="Comentário opcional...">{{ (posted_decision.observacao if posted_decision and posted_decision.observacao is not none else requisicao.observacao) or '' }}</textarea>
     </label>
 
     <!-- Botões de confirmação (process-form-actions) -->
@@ -119,8 +123,13 @@
   </form>
 </div>
 {{ rejection_decision_dialog(return_response_days) }}
+{{ limit_confirmation_dialog('admin') }}
+{% if limit_confirmation %}
+<script id="limit-confirmation-json" type="application/json">{{ limit_confirmation | tojson }}</script>
+{% endif %}
 
 <script src="{{ url_for('static', filename='js/rejection-decision.js', v=static_asset_version) }}"></script>
+<script src="{{ url_for('static', filename='js/request-limit-confirm.js', v=static_asset_version) }}"></script>
 <script>
   function selectStatus(btn) {
     const status = btn.getAttribute('data-process-status') || '';
@@ -156,6 +165,22 @@
     form.submit();
     // A cancelled navigation (or the back button) must find Indeferir again.
     statusInput.value = 'Indeferida';
+  });
+
+  // UI-B51: over a limit the decision comes back unrecorded with the posted
+  // values and the figures; Confirmar sends it again with the confirmation.
+  {% if posted_decision %}
+  (function(){
+    const posted = {{ posted_decision | tojson }};
+    const button = document.querySelector(`.process-action-buttons [data-process-status="${posted.status}"]`);
+    if (button) selectStatus(button);
+    const horas = document.getElementById('horas-deferidas');
+    if (horas && posted.status === 'Deferida Parcialmente') horas.value = posted.horas_deferidas || '';
+  })();
+  {% endif %}
+  document.getElementById('process-form')?.addEventListener('limit-confirmed', (event) => {
+    const form = event.currentTarget;
+    if (typeof form.requestSubmit === 'function') form.requestSubmit(); else form.submit();
   });
 </script>
 {% endblock %}

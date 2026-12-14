@@ -527,6 +527,7 @@ NON_GOVERNED_BOUNDARY_CATEGORIES: tuple[NonGovernedCategory, ...] = (
             Combination("/aluno/reportar", "aluno.aluno_reportar", "GET"),
             Combination("/aluno/reportar", "aluno.aluno_reportar", "POST"),
             Combination("/aluno/requisicoes", "aluno.aluno_minhas_requisicoes", "GET"),
+            Combination("/aluno/requisicoes/limites", "aluno.aluno_limites_requisicao", "POST"),
             Combination("/aluno/requisicoes/<int:req_id>", "aluno.aluno_requisicao_detalhe", "GET"),
             Combination("/aluno/requisicoes/<int:req_id>", "aluno.aluno_requisicao_detalhe", "POST"),
         }),
@@ -790,8 +791,10 @@ CANONICAL_PROFILE_DIGESTS = {
 # Document templates add the student's template download GET (category
 # aluno_self_service) and four parameterised governed routes; the denials
 # follow from the requirement matrix (non-edit profiles on the three POSTs).
+# UI-B51 adds the student's over-limit preflight POST (category
+# aluno_self_service); no requirement or denial changes.
 CANONICAL_NON_GOVERNED_IDENTITIES_SHA256 = (
-    "3297578c7404fce721f0794a3e792cda11181ea16f645c3bdd6e1c6899eddb7e"
+    "ed7742e830a27c532ace1fc64b6e7ecb5997cfa9d737825cf91076f2883da602"
 )
 CANONICAL_DYNAMIC_REQUIREMENT_IDENTITIES_SHA256 = (
     "acf37b9f8e0a92efb8f4602dcfbd56fb84ced4a5931c4ad3160f983b3a78975a"

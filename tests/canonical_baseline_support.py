@@ -322,6 +322,14 @@ CATALOG_LEDGER: tuple[tuple[str, int], ...] = (
         "0 retirements",
         1,
     ),
+    (
+        "UI-B51 an over-limit approval asks for confirmation instead of "
+        "refusing: retires the semester refusal 'Erro: Já possui ...h neste "
+        "semestre...' (msg_e7870a70a60bab06) and the total refusal 'Erro: O "
+        "aluno já possui ...h nesta atividade...' (msg_8cb4a5ae4aaf62b1); the "
+        "confirmation dialog's texts are template text. 0 additions, 2 retirements",
+        -2,
+    ),
 )
 
 # Everything before the UT-MX3 term is MX3's exact parent state. Anchored on
@@ -373,9 +381,9 @@ PARENT_CATALOG_KEYS_SHA256 = (
 # to 591; RECL1 (two additions, one retirement), to 592; UXA1 (two additions),
 # to 594; TPL1 (four additions), to 598; UI-B40 (one retirement), to 597;
 # UI-B47 (eight additions), to 605; UI-B49 (one addition), to 606; UI-B53 (one
-# addition), to 607.
+# addition), to 607; UI-B51 (two retirements), to 605.
 CANONICAL_CATALOG_KEYS_SHA256 = (
-    "b7c32b17d5fbffd21526f18dfa853137e392c00d359797dc73eb27e69a1636ab"
+    "c1855e889e707a62eb95135d5854e259a4854e67565c148152df33c46f7a4b86"
 )
 
 # Named post-MX3 key sets.  Suites that reconstruct UT-MX3's parent state have
@@ -665,8 +673,11 @@ TMA1_MATRIX_AUTHORITY_KEYS = frozenset({"msg_35110e5b7a30e863"})
 # authorized in its view.
 # UI-B47 adds one CSRF-protected POST, /admin/requisicoes/email/desmarcar
 # (admin_requisicoes_email_desmarcar), requiring (requisicoes, edit).
+# UI-B51 (ACAD-PROGRESS-01) adds one CSRF-protected, read-only POST,
+# /aluno/requisicoes/limites (aluno.aluno_limites_requisicao, aluno_required):
+# the over-limit preflight of the student's request form.
 CANONICAL_ROUTE_IDENTITIES_SHA256 = (
-    "2d3d5766b1ce8d2e1d29254a957a31749e39658384a9d5c0ef6fbbd1ddf1fa77"
+    "40d4b388eefe1977c5a9de652a82935d5ceae126c72ad627c9cb17781201f8c3"
 )
 
 
@@ -1340,3 +1351,18 @@ UIB53_REQUEST_NAME_COLUMN_KEYS = frozenset(
 def catalog_keys_before_request_name_column(keys) -> set[str]:
     """Undo the UI-B53 term: drop its 1 key(s) (it retired none)."""
     return set(keys) - set(UIB53_REQUEST_NAME_COLUMN_KEYS)
+
+
+# UI-B51 the over-limit approval asks instead of refusing (net -2).  Purely a
+# retirement: putting these keys back reproduces the previous canonical digest.
+UIB51_LIMIT_CONFIRMATION_RETIRED_KEYS = frozenset(
+    {
+        "msg_e7870a70a60bab06",  # Erro: Já possui {value_1}h neste semestre. ...
+        "msg_8cb4a5ae4aaf62b1",  # Erro: O aluno já possui {value_1}h nesta atividade. ...
+    }
+)
+
+
+def catalog_keys_before_limit_confirmation(keys) -> set[str]:
+    """Undo the UI-B51 term: restore its 2 retired key(s) (it added none)."""
+    return set(keys) | set(UIB51_LIMIT_CONFIRMATION_RETIRED_KEYS)
