@@ -312,7 +312,11 @@
                 administrator-editable catalog entries. -#}
             {% set st = (r.status or '')|lower %}
             {% set tone = status_tone('requisicao', r.status) %}
-            {% if st in ['pendente','aguardando','pending'] %}
+            {% set shown = request_status_display(r.status, r.observacao) %}
+            {% if st in ['pendente','aguardando','pending'] and shown[0] != status_label('requisicao', r.status) %}
+              {#- UI-B54: a resubmitted returned request reads Retificada, Pendente tone. -#}
+              <span class="badge status-badge status-pill status-{{ tone }}">{{ shown[0] }}</span>
+            {% elif st in ['pendente','aguardando','pending'] %}
               <span class="badge status-badge status-pill status-{{ tone }}">{{ user_message("Pendente") }}</span>
             {% elif st in ['deferido','deferida','aprovado','aprovada','approved'] %}
               <span class="badge status-badge status-pill status-{{ tone }}">{{ user_message("Deferida") }}</span>

@@ -11,7 +11,8 @@ why `Vigente` matched none of its branches and fell through to `neutral`,
 rendering identically to `Rascunho`.
 
 The tones are the ones `static/css/modern-style.css` already publishes as
-`.badge.status-pill.status-*`: positive, neutral, caution, negative, info. No
+`.badge.status-pill.status-*`: positive, neutral, caution, negative, info,
+partial. No
 colour is defined here and none may be. This module chooses which *existing*
 named tone a status means; the Design System decides what that tone looks like.
 
@@ -23,9 +24,9 @@ presentation vocabulary, not editable messages.
 from __future__ import annotations
 
 
-#: The five semantic tones published by the Design System status pill.
+#: The semantic tones published by the Design System status pill.
 DS_STATUS_TONES = frozenset(
-    {"positive", "neutral", "caution", "negative", "info"}
+    {"positive", "neutral", "caution", "negative", "info", "partial"}
 )
 
 #: Tone used when a status is not recognised. Neutral is the only honest
@@ -55,9 +56,10 @@ DOMAIN_ACESSO = "acesso"
 #   final decision, granted   Deferida, Deferida Parcialmente
 #       Both in ``app.versioning.request_history.APPROVED_STATUSES``, but a
 #       full grant and a partial grant are different outcomes to the student,
-#       so they do not share a tone. Full grant takes the positive tone;
-#       the partial grant takes ``info``, the only remaining non-neutral tone
-#       and the right reading for a qualified/intermediate outcome.
+#       so they do not share a tone. Full grant takes the positive tone; the
+#       partial grant takes ``partial``, the DS olive between caution and
+#       positive (UI-B54). It no longer borrows ``info``, the blue that
+#       access "Disponibilizado" keeps.
 #
 #   terminal, nothing granted Indeferida, Encerrada
 #       A denial and an administrative closure. Same category -- the request
@@ -71,7 +73,7 @@ REQUEST_STATUS_TONES: dict[str, str] = {
     "Pendente": "caution",
     "Devolvida": "caution",
     "Deferida": "positive",
-    "Deferida Parcialmente": "info",
+    "Deferida Parcialmente": "partial",
     "Indeferida": "negative",
     "Encerrada": "negative",
 }
@@ -84,6 +86,11 @@ REQUEST_STATUS_TONES: dict[str, str] = {
 REQUEST_STATUS_DISPLAY: dict[str, str] = {
     "Encerrada": "Indeferida",
 }
+
+#: What users are shown for a returned request the student resubmitted
+#: (UI-B54). The stored status is ``Pendente`` and every rule, filter and
+#: counter keeps reading it as such; only the label differs, in the same tone.
+RECTIFIED_REQUEST_LABEL = "Retificada"
 
 #: Lowercased spellings accepted for each canonical status. These preserve the
 #: tolerance the two list templates already had -- legacy rows and imported
@@ -303,6 +310,26 @@ def status_label(domain: str, status) -> str:
     return raw or "-"
 
 
+def request_status_display(status, observacao=None) -> tuple[str, str]:
+    """The label and tone users are shown for one request.
+
+    As :func:`status_label` / :func:`status_tone`, except that a ``Pendente``
+    request whose ``observacao`` opens with the resubmission line of
+    ``app.student_request_edit`` reads :data:`RECTIFIED_REQUEST_LABEL`, in the
+    ``Pendente`` tone.
+    """
+    # Imported here: the request-edit owner sits above this vocabulary module.
+    from app.student_request_edit import is_resubmitted_observacao
+
+    tone = status_tone(DOMAIN_REQUISICAO, status)
+    if (
+        canonical_status(DOMAIN_REQUISICAO, status) == "Pendente"
+        and is_resubmitted_observacao(observacao)
+    ):
+        return RECTIFIED_REQUEST_LABEL, tone
+    return status_label(DOMAIN_REQUISICAO, status), tone
+
+
 def request_statuses_shown_as(label) -> tuple[str, ...]:
     """The canonical request statuses users see as ``label``, in ladder order.
 
@@ -310,6 +337,8 @@ def request_statuses_shown_as(label) -> tuple[str, ...]:
     covers ``Encerrada`` too. A label no status is shown as is returned as
     the only value, so an older link filtering by a stored value still works.
     """
+    if label == RECTIFIED_REQUEST_LABEL:
+        return ("Pendente",)
     shown = tuple(
         status for status in REQUEST_STATUS_TONES
         if REQUEST_STATUS_DISPLAY.get(status, status) == label

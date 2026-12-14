@@ -158,6 +158,12 @@
   --status-info-border:#b5d0e7;
   --status-info-text:#1d5a83;
   --status-info-dot:#3e7fb0;
+  /* Partial grant (Deferida Parcialmente): olive, between caution and
+     positive; text 6.9:1 on its background. */
+  --status-partial-bg:#eef2d9;
+  --status-partial-border:#c8d18f;
+  --status-partial-text:#4b5714;
+  --status-partial-dot:#7f9128;
 
   /* Listas (compartilhado) */
   --list-col-gap:2px;

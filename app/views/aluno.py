@@ -1418,7 +1418,7 @@ def aluno_minhas_requisicoes():
     dir_sql = "DESC" if dir_ == "desc" else "ASC"
 
     select_cols = (
-        "SELECT r.id, r.aluno_id, r.data_evento, r.data_processamento, r.horas_solicitadas, r.horas_deferidas, r.status, "
+        "SELECT r.id, r.aluno_id, r.data_evento, r.data_processamento, r.horas_solicitadas, r.horas_deferidas, r.status, r.observacao, "
         "r.atividade_versao_id, r.regra_snapshot_json, "
         "av.numero_versao AS av_numero_versao, "
         "av.eixo AS av_eixo, av.grupo AS av_grupo "
@@ -1533,6 +1533,7 @@ def aluno_minhas_requisicoes():
                 "horas_solicitadas": r["horas_solicitadas"],
                 "horas_deferidas": r["horas_deferidas"],
                 "status": r["status"],
+                "observacao": r["observacao"],
                 "atividade_nome": history.nome,
                 "atividade_versao_numero": r["av_numero_versao"],
                 "tipo_atividade": history.tipo_atividade,

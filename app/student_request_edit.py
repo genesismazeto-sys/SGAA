@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from app.request_email_notifications import supersede_pending_event
 
 RETURN_REASON_LABEL = "Motivo da devolução"
+_RETURN_REASON_PREFIX = f"[{RETURN_REASON_LABEL}:"
 
 # A resubmission puts the request back where an administrator's Reabrir does:
 # undecided, unprocessed, with no student notification outstanding.
@@ -51,6 +52,36 @@ class StudentRequestEdit:
     data_evento: str | None = None
     #: ``None``: the field was not submitted; ``""`` clears it.
     observacao: str | None = None
+
+
+def is_resubmitted_observacao(observacao) -> bool:
+    """True when ``observacao`` opens with the line a resubmission writes.
+
+    That line is the only durable record that a returned request was
+    resubmitted; ``app.status_presentation`` reads a pending request carrying
+    it as "Retificada".
+    """
+    return str(observacao or "").lstrip().startswith(_RETURN_REASON_PREFIX)
+
+
+def _return_reason_line(observacao) -> str | None:
+    if not is_resubmitted_observacao(observacao):
+        return None
+    return str(observacao).lstrip().split("\n", 1)[0].rstrip()
+
+
+def _pending_edit_observacao(stored, submitted: str | None) -> str | None:
+    """A pending edit replaces the reply; the return reason above it stays.
+
+    The administrator's reason is history of the request, not the student's to
+    remove: when the stored text opens with it and the submitted text does
+    not, the line is put back above what was submitted.
+    """
+    reason_line = _return_reason_line(stored)
+    if submitted is None or reason_line is None or is_resubmitted_observacao(submitted):
+        return submitted
+    reply = submitted.strip()
+    return f"{reason_line}\n{reply}" if reply else reason_line
 
 
 def _resubmitted_observacao(reason, reply: str | None) -> str | None:
@@ -96,7 +127,7 @@ def save_student_request_edit(
     observacao = (
         _resubmitted_observacao(stored_observacao, edit.observacao)
         if resubmission
-        else edit.observacao
+        else _pending_edit_observacao(stored_observacao, edit.observacao)
     )
     if observacao is not None:
         set_parts.append("observacao = ?")
@@ -127,5 +158,6 @@ __all__ = [
     "RETURN_REASON_LABEL",
     "StudentEditConflict",
     "StudentRequestEdit",
+    "is_resubmitted_observacao",
     "save_student_request_edit",
 ]

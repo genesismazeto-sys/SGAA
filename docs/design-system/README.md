@@ -785,6 +785,15 @@ on Configurações):
 a level, a count or a tag is a chip (`.cfg-chip`): "Admin-only", "Total",
 "Enviados: 3", "28 atividade(s)".
 
+**Status tones (UI-B54).** The pill has six tones, each a `--status-*` family
+in `tokens.css` and a `.badge.status-pill.status-<tone>` variant: positive,
+neutral, caution, negative, info and partial. `partial` (olive, text 6.9:1 on
+its background) is the partial grant, Deferida Parcialmente; `info` stays the
+blue of an intermediate access step. Which tone a status takes is
+`app/status_presentation.py`, never a page; a request's label and tone together
+come from `request_status_display`, which reads a resubmitted returned request
+as "Retificada" in the Pendente tone.
+
 ### 2.10 Inline progress (UI-B50)
 
 A number that has a requirement can carry a compact meter **behind** it, in

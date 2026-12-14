@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
-from app.status_presentation import DOMAIN_REQUISICAO, status_label
+from app.status_presentation import request_status_display
 from app.text import human_text_key
 from app.versioning.snapshots import (
     SnapshotProcessingAuthority,
@@ -129,8 +129,10 @@ def filter_historical_request_rows(rows: Iterable[object], *, conn, tipo_filters
         if tipos and history.tipo_atividade not in tipos: continue
         if grupos and history.grupo not in grupos: continue
         if atividades and history.nome not in atividades: continue
-        # The status as users see it (UI-B40): a closed request is found as Indeferida.
-        values = [history.nome, history.tipo_atividade, history.grupo, status_label(DOMAIN_REQUISICAO, history.status)]
+        # The status as users see it: a closed request is found as Indeferida
+        # (UI-B40), a resubmitted returned one as Retificada (UI-B54).
+        values = [history.nome, history.tipo_atividade, history.grupo,
+                  request_status_display(history.status, _value(row, "observacao"))[0]]
         if extra_search_values: values.extend(extra_search_values(row))
         if needle and not any(needle in human_text_key(v) for v in values): continue
         selected.append((row, history))

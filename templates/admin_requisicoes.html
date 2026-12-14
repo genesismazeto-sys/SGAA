@@ -899,12 +899,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
             Nao reintroduzir uma escada de status local aqui: a copia que existia
             nesta pagina e a de aluno_minhas_requisicoes.html ja haviam divergido. -#}
         {% set status_lc = (r.status or '')|lower %}
+        {% set status_shown = request_status_display(r.status, r.observacao) %}
         {% set status_cell = {
              'class': 'status-col',
-             'content': status_label('requisicao', r.status),
+             'content': status_shown[0],
              'badge': true,
              'status_badge': true,
-             'status_tone': status_tone('requisicao', r.status)
+             'status_tone': status_shown[1]
            } %}
         {% if status_lc in ['pendente','aguardando','pending'] %}
           {% set status_cell = dict(status_cell, title='Processar requisição') %}

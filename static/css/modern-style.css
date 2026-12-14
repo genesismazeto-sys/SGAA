@@ -663,6 +663,12 @@ form .btn:has(.lucide[data-lucide="save"], .lucide.lucide-save, .btn-icon-save) 
   --status-pill-text:var(--status-info-text);
   --status-pill-dot:var(--status-info-dot);
 }
+.badge.status-pill.status-partial{
+  --status-pill-bg:var(--status-partial-bg);
+  --status-pill-border:var(--status-partial-border);
+  --status-pill-text:var(--status-partial-text);
+  --status-pill-dot:var(--status-partial-dot);
+}
 
 .badge-grupo{
   display:inline-flex;

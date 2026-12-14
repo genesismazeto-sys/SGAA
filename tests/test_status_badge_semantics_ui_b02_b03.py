@@ -161,7 +161,7 @@ def test_b1_the_four_reported_statuses_resolve_to_four_distinct_tones():
 def test_b2_reported_statuses_take_their_intended_semantic_tones():
     assert status_tone("requisicao", "Pendente") == "caution"
     assert status_tone("requisicao", "Deferida") == "positive"
-    assert status_tone("requisicao", "Deferida Parcialmente") == "info"
+    assert status_tone("requisicao", "Deferida Parcialmente") == "partial"  # UI-B54
     assert status_tone("requisicao", "Indeferida") == "negative"
 
 
@@ -210,7 +210,7 @@ def test_b4_shared_tones_are_only_within_one_semantic_category():
 
 @pytest.mark.parametrize(
     "status,tone",
-    [("Deferida Parcialmente", "caution"), ("Indeferida", "caution"), ("Deferida", "info")],
+    [("Deferida Parcialmente", "caution"), ("Indeferida", "caution"), ("Deferida", "partial")],
     ids=["partial-grant-as-open", "denial-as-open", "unjustified-shared-tone"],
 )
 def test_b4_negative_control_an_unjustified_share_is_caught(status, tone):
@@ -255,19 +255,29 @@ STATUS_CONSUMERS = {
 }
 
 
+#: The shared mapper's entry points: the tone of a status, or (UI-B54) the
+#: label and tone of one request, which reads "Retificada" for a resubmission.
+_SHARED_MAPPER_CALL = re.compile(r"\b(?:status_tone|request_status_display)\(")
+
+
 def test_d1_every_consumer_resolves_its_tone_through_the_shared_mapper():
     for name, source in STATUS_CONSUMERS.items():
-        assert "status_tone(" in source, (
+        assert _SHARED_MAPPER_CALL.search(source), (
             f"{name} must take its tone from the shared mapper"
         )
+
+
+def test_d1_negative_control_a_consumer_without_the_mapper_is_caught():
+    assert not _SHARED_MAPPER_CALL.search("<span class='status-pill'>{{ r.status }}</span>")
+    assert not _SHARED_MAPPER_CALL.search("{{ my_status_tone_copy(r.status) }}")
 
 
 def test_d2_no_consumer_hardcodes_a_tone_for_a_domain_status():
     """A literal `status-caution` / `'status_tone':'positive'` is a second
     mapping layer and is exactly how these two defects were born."""
     literal_tone = re.compile(
-        r"status-(?:positive|neutral|caution|negative|info)\b"
-        r"|status_tone'\s*:\s*'(?:positive|neutral|caution|negative|info)'"
+        r"status-(?:positive|neutral|caution|negative|info|partial)\b"
+        r"|status_tone'\s*:\s*'(?:positive|neutral|caution|negative|info|partial)'"
     )
     for name, source in STATUS_CONSUMERS.items():
         assert not literal_tone.search(source), (
@@ -336,7 +346,7 @@ EXPECTED_REQUEST_PILLS = {
     "Pendente": "status-caution",
     "Devolvida": "status-caution",
     "Deferida": "status-positive",
-    "Deferida Parcialmente": "status-info",
+    "Deferida Parcialmente": "status-partial",  # UI-B54
     "Indeferida": "status-negative",
     "Encerrada": "status-negative",
 }
@@ -398,7 +408,7 @@ def test_e3_partial_approval_is_not_an_unknown_status_on_the_aluno_list(tmp_path
         html = client.get("/aluno/requisicoes").get_data(as_text=True)
         pills = _pills(html)
         assert "Deferida Parcialmente" in pills
-        assert pills["Deferida Parcialmente"] == "status-info"
+        assert pills["Deferida Parcialmente"] == "status-partial"  # UI-B54
         assert pills["Deferida Parcialmente"] != "status-neutral"
 
 
