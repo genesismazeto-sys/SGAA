@@ -26,3 +26,4 @@ indexes SPECs only.
 | HOTFIX-UPLOAD-01 | Student attachment upload failure (phone-photo JPEG, failure feedback) | R2 | CLOSED 2026-12-08; IN PRODUCTION 2026-12-08 (GF1-6, `4d51b0b`) | [`HOTFIX-UPLOAD-01.md`](HOTFIX-UPLOAD-01.md) |
 | OPS-WORKSPACE-01 | Permanent SGAA workspace consolidation | R3 | CLOSED 2026-12-11: operational relocation abandoned as disproportionate; SEC-1 containment completed; operational paths unchanged | [`OPS-WORKSPACE-01-permanent-workspace-consolidation.md`](OPS-WORKSPACE-01-permanent-workspace-consolidation.md) |
 | ACAD-PROGRESS-01 | Academic progress and request management (UI-B51…B56) | R2 | CLOSED 2026-12-14: development branch (`53451eb` + close), not deployed; owner visual acceptance pending | [`ACAD-PROGRESS-01.md`](ACAD-PROGRESS-01.md) |
+| ACAD-PROGRESS-02 | Attainment capped per student and axis (follow-up decision to ACAD-PROGRESS-01 UI-B52) | R1 | FROZEN 2026-12-14 | [`ACAD-PROGRESS-02.md`](ACAD-PROGRESS-02.md) |
