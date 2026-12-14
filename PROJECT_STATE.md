@@ -259,6 +259,15 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   was unplugged at 20:51 (0x8007042B; the wrapper outlived its generation by ~39 min, cause not
   determined); the owner ran the task on demand (seq 315, 0x0). Authenticated smoke pending. Record:
   `D:\SGAA_CUTOVER\gf1_4d51b0b\`.
+- ACAD-PROGRESS-01 (`docs/specs/ACAD-PROGRESS-01.md`, R2, CLOSED 2026-12-14; development branch,
+  NOT deployed, PROD HOLD): UI-B54 olive partial-grant tone and Retificada (`caa3723`); UI-B53
+  Requisições "Nome da atividade" column (`f91c4c0`); UI-B52 effective attainment and UI-B55 Turma
+  Pendências / Finalizados / completion filters (`4f2d81b`); UI-B56 Ver Aluno academic overview
+  (`3891dde`); UI-B51 over-limit submissions and approvals after an explicit confirmation, stale
+  confirmations refused server-side, student-row lock and guarded approval UPDATE (`53451eb`; R2
+  review FAIL -> repaired -> PASS; E-PG2 / E-PG1 on PostgreSQL 15). No schema change. Owner visual
+  acceptance of UI-B51…B56 pending; local review instance `D:\SGAA_tmp\acad01` (`serve.py 5201`).
+  Findings left for the owner are listed in the SPEC's §17.
 - SMOKE-AUTH-01 (2026-11-21 23:37 local; 2026-11-22T02:37Z; operational verification,
   PARTIALLY VERIFIED): the pending authenticated checks of `SMOKE_502B14F` / `SMOKE_227EC51` /
   `SMOKE_107F63E` / `SMOKE_V19` were consolidated into one nonduplicated checklist

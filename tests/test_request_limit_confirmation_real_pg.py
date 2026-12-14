@@ -227,3 +227,41 @@ def test_epg2_an_edit_committed_before_the_write_leaves_the_approval_matching_no
         assert (row["status"], float(row["horas_solicitadas"]), row["admin_id"]) == ("Pendente", 19.0, None)
     finally:
         conn.close()
+
+
+def test_epg1_the_student_preflight_route_runs_on_postgresql(url, monkeypatch):
+    """The new route's SQL on PostgreSQL, through main.app: its own-request read
+    (stored date included), the approved history and the other student's 404."""
+    import main
+    from app import db as app_db
+
+    conn = adapter(url)
+    try:
+        for usuario_id in (2, 3):
+            conn.execute("INSERT INTO usuario_credenciais(usuario_id,estado,auth_version) VALUES(?,'personal',1)",
+                         (usuario_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    monkeypatch.setattr(app_db, "DATABASE_URL", url)
+    monkeypatch.setitem(main.app.config, "TESTING", True)
+    assert app_db.database_backend() == "postgres"
+    expected = _seen(url, 2, 1, 6)
+    client = main.app.test_client()
+    with client.session_transaction() as session:
+        session.update(user_id=2, user_type="aluno", user_name="Aluno", auth_version=1)
+    try:
+        for typed_date in (EVENT, ""):  # empty keeps the stored date, as the save does
+            response = client.post("/aluno/requisicoes/limites", json={
+                "atividade_versao_id": 1, "data_evento": typed_date, "horas_solicitadas": "6", "requisicao_id": 2})
+            assert response.status_code == 200, response.get_data(as_text=True)[:300]
+            body = response.get_json()
+            assert body["exceeded"] is True and body["fingerprint"] == expected.fingerprint
+            assert (body["lines"][0]["approved"], body["lines"][0]["projected"]) == (15.0, 21.0)
+        foreign = client.post("/aluno/requisicoes/limites", json={
+            "atividade_versao_id": 1, "data_evento": EVENT, "horas_solicitadas": "6", "requisicao_id": 4})
+        assert foreign.status_code == 404
+    finally:
+        with main.app.app_context():
+            app_db.close_db_connection(None)
+    assert _statuses(url) == {1: "Pendente", 2: "Pendente", 3: "Pendente", 4: "Pendente", 5: "Deferida"}

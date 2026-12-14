@@ -1,6 +1,6 @@
 # SPEC ACAD-PROGRESS-01 — Academic progress and request management
 
-Status: FROZEN 2026-12-14
+Status: CLOSED 2026-12-14 (frozen the same day); development branch, not deployed (PROD HOLD); owner visual acceptance pending
 Charter: "PHASE CHARTER — Academic Progress and Request Management" (IAsup, 2026-12-14). Improve
 request processing, academic progress accuracy and the administrative student overview while
 preserving the SGAA Design System. Local and authorized DEV; PROD deployment HOLD; normal FF push.
@@ -184,12 +184,12 @@ Local SQLite, local PostgreSQL (WSL PG15 / PG17) and Chromium. DEV not needed. P
 
 | # | Goal | Exit evidence | Status |
 |---|---|---|---|
-| 1 | UI-B54 olive tone + Retificada | T1–T4, E-UI, demo | planned |
-| 2 | UI-B53 Requisições columns | T1–T4, E-UI, demo | planned |
-| 3 | UI-B52 attainment + UI-B55 Turma indicators and filters | T1–T4, E-UI, demo | planned |
-| 4 | UI-B56 Ver Aluno overview (+ breakdown owner move) | T1–T4, E-UI, demo | planned |
-| 5 | UI-B51 over-limit confirmation (admin + student) | T1–T4, E-PG2, E-UI, R2 review, demo | planned |
-| 6 | Close: SPEC closure, backlog, PROJECT_STATE | T0 | planned |
+| 1 | UI-B54 olive tone + Retificada | T1–T4, E-UI, demo | done `caa3723` |
+| 2 | UI-B53 Requisições columns | T1–T4, E-UI, demo | done `f91c4c0` |
+| 3 | UI-B52 attainment + UI-B55 Turma indicators and filters | T1–T4, E-UI, demo | done `4f2d81b` |
+| 4 | UI-B56 Ver Aluno overview (+ breakdown owner move) | T1–T4, E-UI, demo | done `3891dde` |
+| 5 | UI-B51 over-limit confirmation (admin + student) | T1–T4, E-PG2, E-UI, R2 review, demo | done `53451eb` |
+| 6 | Close: SPEC closure, backlog, PROJECT_STATE | T0 | done (this close) |
 
 ## 13. Acceptance criteria
 
@@ -213,4 +213,46 @@ None beyond `docs/OPERATING_MODEL.md` §7.
 
 ## 16. Amendments
 
+- A1 (2026-12-14, non-material: stricter, from the R2 review of slice 5) — The independent R2 review
+  returned FAIL on the uncommitted slice 5 (B1 atomicity guard; S1 a full approval assessed the hours
+  the page read; S2 the student edit assessed the typed date while the save keeps the stored one; S3
+  the re-rendered student form sent itself after Confirmar without its attachments; S4 no CSRF
+  negative control for the new route). Repaired before the slice landed: the approval is assessed on
+  the hours re-read under the student lock and its UPDATE is guarded on the hours and date assessed
+  (`LockedApproval.guard_sql`; a concurrent edit matches no row -> 409, nothing written); every
+  path assesses the date it will save, and a semester limit with no readable event date is refused
+  ("Informe uma data válida para o evento."); non-finite hours are refused; on a server re-render the
+  dialog's primary reads "Confirmar" and only records the confirmation -- the student re-attaches and
+  sends with Enviar (§3 said Confirmar submits; that still holds on the preflight path). Re-review
+  PASS.
+
 ## 17. Closure
+
+- Commits: `e865801` (freeze), `caa3723` (slice 1, UI-B54), `f91c4c0` (slice 2, UI-B53), `4f2d81b`
+  (slice 3, UI-B52 / UI-B55), `3891dde` (slice 4, UI-B56), `53451eb` (slice 5, UI-B51), this close
+  (E-PG1 node for the preflight route, records). Development branch, fast-forward pushed; not deployed.
+- Evidence: T1–T4 per slice (commit messages); mutation probes killed per slice (slice 5: confirmation
+  always matching, student refusal disabled, stale hours on a full approval, UPDATE guard removed,
+  re-render auto-submit, no-op student lock). E-PG2 on PostgreSQL 15 (WSL, `127.0.0.1:54315`): the
+  second approval of one student waits and its confirmation is stale; different students never wait;
+  the guarded UPDATE racing an uncommitted edit waits, then matches no row. E-PG1: the student
+  preflight route through `main.app` on PostgreSQL (own request, stored date, other student's 404).
+  `tests/test_request_limit_confirmation_real_pg.py` 4/4. Slice 5 regression set: 1412 passed; the
+  remaining failure (`test_ui_corrections_batch4` subtitle at 1440 on `/aluno/progresso`) also fails at
+  `e865801`, before this phase. Full suite not triggered (no TEP §5.1 trigger, as planned in §11).
+- E-UI: real Chromium with Inter loaded at 1440 and 390 per slice; the owner's local review
+  instance with synthetic data is `D:\SGAA_tmp\acad01` (`serve.py 5201`, `/entrar-local`), slice 5
+  renders in `D:\SGAA_tmp\acad01\out\s5`.
+- Independent R2 review (slice 5): FAIL -> repaired (A1) -> re-review PASS.
+- Self-audit (`docs/ENGINEERING_STANDARDS.md` §13): 1–11 yes; 12 not applicable (no schema change).
+  The added flashes reuse catalogued texts; the dialog's texts are template text like the other
+  dialogs; the catalogue retired the two old refusals (term -2).
+- Acceptance: AC1–AC6 and AC8 met; AC7 demonstrations prepared -- owner visual acceptance of
+  UI-B51…B56 pending (backlog rows stay `IN_ACCEPTANCE`).
+- Findings for the owner, not changed (outside this scope): `admin_editar_requisicao`, and a student
+  request on an activity without limits, accept non-finite hours (`inf`), so a later full approval
+  under a limited rule returns 500 (fails safe, nothing written); the `/aluno/progresso` subtitle
+  wraps at 1440 (pre-existing, above); the Deferir parcialmente button keeps the caution tone; the
+  Turma list header reads "Total AE"; the Requisições list scrolls sideways at 1440; the Turma link
+  in the Ver Aluno overview is underlined; the rejection-dialog browser test may be intermittent.
+- Production: none in this phase (HOLD). A later owner-authorized GF1 carries it.
