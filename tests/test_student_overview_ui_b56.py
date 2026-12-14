@@ -1,7 +1,7 @@
 """UI-B56: Admin -> Alunos -> Ver is an academic overview of the student.
 
 Name, Turma, effective Matrix, turno, status, overall / AAC / AEU attainment
-(effective hours; NA and unknown kept apart), the student's requests with
+(approved hours credited per axis; NA and unknown kept apart), the student's requests with
 their displayed statuses, and the activity x semester breakdown the student
 sees on Progresso (one owner, app.student_progress_breakdown). URL, endpoint
 and RBAC (alunos:view) unchanged; Editar unchanged. Fictitious data only.

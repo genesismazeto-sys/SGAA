@@ -17,9 +17,14 @@ Each axis reads as one of:
 - ``INDEFINIDO``: the student has no effective Matrix, so applicability is
   unknown -- which is not "NA".
 
-The total runs over the applicable axes with a stated target, with the same
-arithmetic the dashboard always used (rounded down, not capped); it is "NA"
-when the Matrix offers neither axis.
+This module is the one attainment arithmetic (ACAD-PROGRESS-02): every
+approved hour counts -- an activity's limits are only confirmation thresholds
+(UI-B51) -- and each axis *credits* at most its own target. The percentages
+(rounded down) are credited / target, the axis' and the total's alike: the
+total is the sum of the credited hours over the sum of the targets of the
+applicable axes with a stated target, so neither axis makes up for the other.
+``completed`` stays the actual approved hours, never truncated. The total is
+"NA" when the Matrix offers neither axis.
 
 A target stated for an axis the Matrix does not offer is an inconsistency of
 the Matrix record. It is reported (``HourProgress.inconsistencies`` and a
@@ -27,9 +32,8 @@ warning naming the Matrix) and never corrected here.
 
 ``axis_indicator`` reads one axis for a compact list cell (Detalhes da turma):
 a meter against a positive requirement, "NA" for a requirement of 0, the bare
-hours when the requirement is unknown. The meter is filled by the *effective*
-hours (``app.academic_attainment``: approved hours within each activity's
-limits) when the caller passes them; the number shown is the approved hours.
+hours when the requirement is unknown. The meter is filled by the approved
+hours up to the requirement; the number shown is the approved hours.
 """
 
 import logging
@@ -62,12 +66,16 @@ class AxisProgress:
     """Progress of one axis, or of the total over the applicable axes."""
 
     state: str
-    #: Approved hours counted toward this goal (0 unless APLICAVEL).
+    #: Actual approved hours of this goal (0 unless APLICAVEL), untruncated.
     completed: float = 0.0
     #: Mandatory hours; None unless APLICAVEL (0 there means no target).
     target: float | None = None
-    #: Whole percent, rounded down; None without a positive target.
+    #: Whole percent of ``credited`` over ``target``, rounded down; None
+    #: without a positive target.
     pct: int | None = None
+    #: Hours credited toward the target (at most the target; for the total,
+    #: the sum of each axis' own credited hours).
+    credited: float = 0.0
 
     @property
     def has_target(self) -> bool:
@@ -90,13 +98,14 @@ def _target(matriz, axis: str) -> float:
         return 0.0
 
 
-def _applicable(completed: float, target: float, *, cap: bool) -> AxisProgress:
-    pct = None
-    if target > 0:
-        pct = int(completed * 100 // target)
-        if cap:
-            pct = min(100, pct)
-    return AxisProgress(state=APLICAVEL, completed=completed, target=target, pct=pct)
+def credited_pct(credited: float, target: float) -> int | None:
+    """Whole percent of ``credited`` over ``target``, rounded down; None without a target."""
+    return int(credited * 100 // target) if target > 0 else None
+
+
+def _applicable(completed: float, target: float, credited: float) -> AxisProgress:
+    pct = credited_pct(credited, target)
+    return AxisProgress(state=APLICAVEL, completed=completed, target=target, pct=pct, credited=credited)
 
 
 def _progress_for_matrix(matriz, offered, completed_aac, completed_aeu) -> HourProgress:
@@ -106,7 +115,8 @@ def _progress_for_matrix(matriz, offered, completed_aac, completed_aeu) -> HourP
     for axis, activity_type in _AXIS_ACTIVITY_TYPE.items():
         target = _target(matriz, axis)
         if activity_type in offered:
-            axes[axis] = _applicable(completed[axis], target, cap=True)
+            credited = min(completed[axis], target) if target > 0 else 0.0
+            axes[axis] = _applicable(completed[axis], target, credited)
             continue
         axes[axis] = AxisProgress(state=NAO_APLICAVEL)
         if target > 0:
@@ -115,13 +125,14 @@ def _progress_for_matrix(matriz, offered, completed_aac, completed_aeu) -> HourP
     applicable = [item for item in axes.values() if item.state == APLICAVEL]
     if applicable:
         # The goal is the sum of the stated targets; an axis without one shows
-        # its own hours but cannot inflate the total percentage.
+        # its own hours but cannot inflate the total percentage, and each axis
+        # credits only up to its own target (no compensation between axes).
         with_target = [item for item in applicable if item.has_target]
         counted = with_target or applicable
         total = _applicable(
             sum(item.completed for item in counted),
             sum(item.target for item in with_target),
-            cap=False,
+            sum(item.credited for item in with_target),
         )
     else:
         total = AxisProgress(state=NAO_APLICAVEL)
@@ -211,10 +222,8 @@ class AxisIndicator:
     """What one axis cell of a student list shows beside the approved hours.
 
     - ``INDICATOR_PROGRESS``: the Matrix offers the axis and requires
-      ``required`` > 0 hours; ``fill_pct`` is effective / required, capped at
-      100 (the approved hours themselves are never capped). ``effective`` is
-      the approved hours counted within the activities' limits; it equals
-      ``approved`` when nothing exceeds a limit.
+      ``required`` > 0 hours; ``fill_pct`` is approved / required, capped at
+      100 (the approved hours themselves are never capped).
     - ``INDICATOR_NA``: the effective Matrix requires 0 hours for the axis
       (whether or not it lists activities of it): "NA", no meter.
     - ``INDICATOR_PLAIN``: the requirement is unknown -- no effective Matrix
@@ -228,23 +237,15 @@ class AxisIndicator:
     required: float | None = None
     fill_pct: float | None = None
     reason: str | None = None
-    effective: float | None = None
-
-    @property
-    def capped_by_limits(self) -> bool:
-        """Some approved hours exceed an activity limit and do not count."""
-        return self.effective is not None and self.effective < self.approved
 
 
-def axis_indicator(progress: HourProgress, axis: str, approved, effective=None) -> AxisIndicator:
+def axis_indicator(progress: HourProgress, axis: str, approved) -> AxisIndicator:
     """The list indicator of ``axis`` for a student's ``progress``.
 
     ``approved`` is the approved-hours total the list already shows; the
-    indicator only places it against the Matrix requirement. ``effective``
-    (``app.academic_attainment``) fills the meter; omitted, it is ``approved``.
+    indicator only places it against the Matrix requirement.
     """
     approved = float(approved or 0)
-    effective = approved if effective is None else float(effective or 0)
     item = progress.aac if axis == AXIS_AAC else progress.aeu
     if item.state == INDEFINIDO:
         return AxisIndicator(kind=INDICATOR_PLAIN, approved=approved, reason="sem_matriz")
@@ -256,13 +257,12 @@ def axis_indicator(progress: HourProgress, axis: str, approved, effective=None) 
         return AxisIndicator(kind=INDICATOR_NA, approved=approved)
     if not item.has_target:
         return AxisIndicator(kind=INDICATOR_NA, approved=approved)
-    fill = min(100.0, effective * 100.0 / item.target)
+    fill = min(100.0, approved * 100.0 / item.target)
     return AxisIndicator(
         kind=INDICATOR_PROGRESS,
         approved=approved,
         required=item.target,
         fill_pct=fill,
-        effective=effective,
     )
 
 
@@ -279,6 +279,7 @@ __all__ = [
     "INDICATOR_PROGRESS",
     "NAO_APLICAVEL",
     "axis_indicator",
+    "credited_pct",
     "read_student_hour_progress",
     "read_students_hour_progress",
 ]

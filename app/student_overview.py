@@ -2,7 +2,7 @@
 
 Reads, never writes. Identity and Turma from the student record; the
 effective Matrix from ``app.student_matrix``; attainment from
-``app.academic_attainment`` (effective hours, NA and unknown kept apart);
+``app.academic_attainment`` (credited hours, NA and unknown kept apart);
 the requests with their displayed status from ``app.status_presentation``;
 the activity x semester breakdown from ``app.student_progress_breakdown`` --
 the same breakdown the student sees on ``/aluno/progresso``.
@@ -38,7 +38,7 @@ class StudentOverview:
     matriz_label: str | None
     attainment: StudentAttainment
     #: Per axis ("aac" / "aeu"): the list indicator and its figures formatted
-    #: (approved, required, effective hours).
+    #: (approved and required hours).
     axes: dict[str, dict[str, Any]]
     requests: list[dict[str, Any]]
     breakdown: dict[str, Any]
@@ -74,12 +74,11 @@ def _requests(conn, aluno_id: int) -> list[dict[str, Any]]:
 
 def _axis_view(attainment: StudentAttainment, axis: str) -> dict[str, Any]:
     item = attainment.axis(axis)
-    indicator = axis_indicator(attainment.progress, axis, item.approved, item.effective)
+    indicator = axis_indicator(attainment.progress, axis, item.approved)
     return {
         "indicator": indicator,
         "value": format_hours_number(item.approved),
         "required": format_hours_number(indicator.required) if indicator.required else "",
-        "effective": format_hours_number(item.effective),
     }
 
 

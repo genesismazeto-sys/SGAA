@@ -20,6 +20,7 @@ from flask import (
     url_for,
 )
 
+from app.academic_attainment import AXES, read_students_attainment, summed_attainment
 from app.academics import (
     DEFAULT_CURSO_TOTAL_HORAS_AAC,
     DEFAULT_CURSO_TOTAL_HORAS_AEU,
@@ -36,6 +37,7 @@ from app.db import (
 )
 from app.db_maintenance import ensure_requisicao_alert_receipts_table
 from app.matrix_scope import get_effective_matriz_for_turma
+from app.student_hour_progress import AXIS_AAC, AXIS_AEU, credited_pct
 from app.versioning.request_history import list_approved_request_history
 from app.requisition_policy import _parse_optional_processing_datetime
 from app.requisitions import (
@@ -248,43 +250,37 @@ def _build_admin_dashboard_turma_cards(conn):
         elif history.eixo == "AEU":
             turma_metrics["aeu_hours"] += history.approved_hours
 
+    # ACAD-PROGRESS-02: the percentages are each student's attainment
+    # (app.academic_attainment: every approved hour, credited up to each axis
+    # requirement of the student's effective Matrix), summed per class -- one
+    # student's surplus never covers another's shortfall, nor one axis the
+    # other's. The hours shown stay the actual approved hours above.
+    student_ids_by_turma = {}
     active_student_ids_by_turma = {}
     for row in conn.execute(
         """
-        SELECT id, turma_id
+        SELECT id, turma_id, status
           FROM alunos
          WHERE turma_id IS NOT NULL
-           AND status = 'Ativo'
         """
     ).fetchall():
-        active_student_ids_by_turma.setdefault(row["turma_id"], []).append(row["id"])
-
-    active_student_ids = {
-        student_id
-        for student_ids in active_student_ids_by_turma.values()
-        for student_id in student_ids
+        student_ids_by_turma.setdefault(row["turma_id"], []).append(row["id"])
+        if row["status"] == "Ativo":
+            active_student_ids_by_turma.setdefault(row["turma_id"], []).append(row["id"])
+    history_by_aluno = {
+        student_id: [] for student_ids in student_ids_by_turma.values() for student_id in student_ids
     }
-    horas_por_aluno = {}
     for history in approved_history:
-        if history.aluno_id not in active_student_ids:
-            continue
-        aluno_metrics = horas_por_aluno.setdefault(
-            history.aluno_id,
-            {"aac_hours": 0.0, "aeu_hours": 0.0},
-        )
-        if history.eixo == "AAC":
-            aluno_metrics["aac_hours"] += history.approved_hours
-        elif history.eixo == "AEU":
-            aluno_metrics["aeu_hours"] += history.approved_hours
+        if history.aluno_id in history_by_aluno:
+            history_by_aluno[history.aluno_id].append(history)
+    attainment_by_aluno = read_students_attainment(conn, history_by_aluno)
 
     turma_cards = []
     total_alunos = 0
     total_pendentes = 0
     total_ch = 0.0
-    total_aac_denominador = 0.0
-    total_aeu_denominador = 0.0
-    total_aac_hours = 0.0
-    total_aeu_hours = 0.0
+    total_aac_credited = total_aac_required = 0.0
+    total_aeu_credited = total_aeu_required = 0.0
     total_turmas = len(turma_rows)
     total_turmas_ativas = 0
     turmas_com_aac = 0
@@ -319,44 +315,31 @@ def _build_admin_dashboard_turma_cards(conn):
         )
         aac_applicable = meta_aac is not None and meta_aac > 0
         aeu_applicable = meta_aeu is not None and meta_aeu > 0
-        meta_aac_total = meta_aac * turma_alunos if aac_applicable else None
-        meta_aeu_total = meta_aeu * turma_alunos if aeu_applicable else None
-        aac_pct = (
-            int((aac_hours * 100) // meta_aac_total)
-            if meta_aac_total and meta_aac_total > 0
-            else None
-        )
-        aeu_pct = (
-            int((aeu_hours * 100) // meta_aeu_total)
-            if meta_aeu_total and meta_aeu_total > 0
-            else None
-        )
         meta_total_por_aluno = (
             (meta_aac if aac_applicable else 0.0) + (meta_aeu if aeu_applicable else 0.0)
             if meta_aac is not None and meta_aeu is not None
             else None
         )
-        meta_total_turma = meta_total_por_aluno * turma_alunos if meta_total_por_aluno is not None else None
         total_applicable = meta_total_por_aluno is not None and meta_total_por_aluno > 0
-        total_pct = (
-            int((ch_total * 100) // meta_total_turma)
-            if meta_total_turma and meta_total_turma > 0
-            else None
-        )
+        students = [attainment_by_aluno[s] for s in student_ids_by_turma.get(turma_id, [])]
+        aac_credited, aac_required = summed_attainment(students, (AXIS_AAC,))
+        aeu_credited, aeu_required = summed_attainment(students, (AXIS_AEU,))
+        aac_pct = credited_pct(aac_credited, aac_required)
+        aeu_pct = credited_pct(aeu_credited, aeu_required)
+        total_pct = credited_pct(*summed_attainment(students, AXES))
 
         attainment_buckets = [
             {"label": bucket["label"], "color": bucket["color"], "count": 0, "share_pct": 0}
             for bucket in attainment_bucket_specs
         ]
         attainment_pct_total = 0.0
-        active_student_ids = active_student_ids_by_turma.get(turma_id, [])
-        for aluno_id in active_student_ids:
-            aluno_horas = horas_por_aluno.get(aluno_id, {})
-            aluno_total_horas = float(aluno_horas.get("aac_hours", 0) or 0) + float(aluno_horas.get("aeu_hours", 0) or 0)
-            if meta_total_por_aluno is None or meta_total_por_aluno <= 0:
+        attainment_counted = 0
+        for aluno_id in active_student_ids_by_turma.get(turma_id, []):
+            aluno_pct_total = attainment_by_aluno[aluno_id].overall_pct
+            if aluno_pct_total is None:  # no requirement, or unknown
                 continue
-            aluno_pct_total = min(100.0, (aluno_total_horas * 100.0) / meta_total_por_aluno)
             attainment_pct_total += aluno_pct_total
+            attainment_counted += 1
 
             if aluno_pct_total >= 100:
                 bucket_index = 0
@@ -371,9 +354,7 @@ def _build_admin_dashboard_turma_cards(conn):
             attainment_buckets[bucket_index]["count"] += 1
 
         attainment_avg_pct = (
-            int(round(attainment_pct_total / turma_alunos_ativos))
-            if turma_alunos_ativos and meta_total_por_aluno is not None
-            else None
+            int(round(attainment_pct_total / attainment_counted)) if attainment_counted else None
         )
         donut_gradient_parts = []
         if turma_alunos_ativos:
@@ -404,10 +385,10 @@ def _build_admin_dashboard_turma_cards(conn):
                 "ch_total_fmt": _format_dashboard_hours(ch_total),
                 "aac_applicable": aac_applicable,
                 "aeu_applicable": aeu_applicable,
-                "aac_pct": min(100, aac_pct) if aac_pct is not None else None,
-                "aeu_pct": min(100, aeu_pct) if aeu_pct is not None else None,
+                "aac_pct": aac_pct,
+                "aeu_pct": aeu_pct,
                 "total_applicable": total_applicable,
-                "total_pct": min(100, total_pct) if total_pct is not None else None,
+                "total_pct": total_pct,
                 "attainment_buckets": attainment_buckets,
                 "attainment_avg_pct_label": (
                     f"{attainment_avg_pct}%" if attainment_avg_pct is not None else "-"
@@ -420,13 +401,13 @@ def _build_admin_dashboard_turma_cards(conn):
         total_alunos += turma_alunos
         total_pendentes += pendentes
         total_ch += ch_total
+        total_aac_credited += aac_credited
+        total_aac_required += aac_required
+        total_aeu_credited += aeu_credited
+        total_aeu_required += aeu_required
         if aac_applicable:
-            total_aac_hours += aac_hours
-            total_aac_denominador += meta_aac_total
             total_aac_applicables += 1
         if aeu_applicable:
-            total_aeu_hours += aeu_hours
-            total_aeu_denominador += meta_aeu_total
             total_aeu_applicables += 1
 
         if (row["status"] or "") == "Ativa":
@@ -443,8 +424,8 @@ def _build_admin_dashboard_turma_cards(conn):
             "total_alunos": total_alunos,
             "aac_applicable": total_aac_applicables > 0,
             "aeu_applicable": total_aeu_applicables > 0,
-            "aac_pct": min(100, int((total_aac_hours * 100) // total_aac_denominador)) if total_aac_denominador > 0 else None,
-            "aeu_pct": min(100, int((total_aeu_hours * 100) // total_aeu_denominador)) if total_aeu_denominador > 0 else None,
+            "aac_pct": credited_pct(total_aac_credited, total_aac_required),
+            "aeu_pct": credited_pct(total_aeu_credited, total_aeu_required),
             "ch_total_fmt": _format_dashboard_hours(total_ch),
             "pendentes": total_pendentes,
         }

@@ -87,14 +87,14 @@
         <span class="badge status-badge status-pill status-{{ 'positive' if overview.status == 'Ativo' else 'neutral' }}">{{ overview.status }}</span>
       </div>
     </div>
-    {#- Attainment (app.academic_attainment): effective hours within the
-        activities' limits, each axis credited up to its requirement. -#}
+    {#- Attainment (app.academic_attainment): every approved hour, each axis
+        credited up to its requirement (ACAD-PROGRESS-02). -#}
     {%- set att = overview.attainment %}
     <div class="turma-meta-block">
       <span class="turma-meta-label">Geral</span>
       <div class="turma-meta-card">
         {%- if att.overall_pct is not none %}
-        <span class="meta-value" title="Horas válidas creditadas sobre as horas exigidas">{{ att.overall_pct }}%</span>
+        <span class="meta-value" title="Horas aprovadas creditadas até a carga exigida de cada eixo, sobre as horas exigidas">{{ att.overall_pct }}%</span>
         {%- elif att.complete is none %}
         <span class="meta-value" title="Sem progresso: matriz não definida ou inconsistente">—</span>
         {%- else %}
@@ -106,7 +106,7 @@
     {%- set axis = overview.axes[key] %}
     <div class="turma-meta-block">
       <span class="turma-meta-label">{{ label }}</span>
-      <div class="turma-meta-card"><span class="meta-value">{{ inline_progress(axis.indicator, axis.value, axis.required, axis.effective) }}</span></div>
+      <div class="turma-meta-card"><span class="meta-value">{{ inline_progress(axis.indicator, axis.value, axis.required) }}</span></div>
     </div>
     {%- endfor %}
   </div>

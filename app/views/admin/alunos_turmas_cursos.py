@@ -1470,12 +1470,8 @@ def admin_detalhes_turma(turma_id):
             matches_attainment_filter(attainment, option) for option in completion_filters
         ):
             continue
-        aluno["aac_indicator"] = axis_indicator(
-            attainment.progress, AXIS_AAC, attainment.aac.approved, attainment.aac.effective
-        )
-        aluno["ae_indicator"] = axis_indicator(
-            attainment.progress, AXIS_AEU, attainment.aeu.approved, attainment.aeu.effective
-        )
+        aluno["aac_indicator"] = axis_indicator(attainment.progress, AXIS_AAC, attainment.aac.approved)
+        aluno["ae_indicator"] = axis_indicator(attainment.progress, AXIS_AEU, attainment.aeu.approved)
         alunos_normalizados.append(aluno)
     attainment_summary = turma_attainment_summary(active_attainments)
 

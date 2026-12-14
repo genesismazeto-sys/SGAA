@@ -1,10 +1,12 @@
-"""UI-B52 effective attainment and UI-B55 Detalhes da turma metrics and filters.
+"""Academic attainment (ACAD-PROGRESS-02) and UI-B55 Detalhes da turma metrics and filters.
 
-Effective hours count each approved request only up to its frozen activity
-rule's semester and total limits, and each axis only up to its requirement;
-approved hours are never rewritten and nothing compensates between students or
-axes (app.academic_attainment). Detalhes da turma reads its Pendências AAC /
-AEU and Finalizados from that owner over the active students, keeps unknown
+Every approved hour counts toward its axis -- including hours approved beyond
+an activity's semester or total limit, which are only confirmation thresholds
+(UI-B51) -- and each student's axis is credited only up to its requirement;
+approved hours are never rewritten nor truncated and nothing compensates
+between students or axes (app.academic_attainment over the arithmetic of
+app.student_hour_progress). Detalhes da turma reads its Pendências AAC / AEU
+and Finalizados from that owner over the active students, keeps unknown
 requirements apart from NA and from completion, and filters rows by AAC
 cumprida / AEU cumprida / AAC e AEU cumpridas. Fictitious data only.
 """
@@ -17,18 +19,17 @@ import pytest
 
 import main
 from app.academic_attainment import (
-    AxisHours,
-    effective_hours_by_axis,
+    approved_hours_by_axis,
     matches_attainment_filter,
     student_attainment,
+    summed_attainment,
     turma_attainment_summary,
 )
 from app.student_hour_progress import (
-    APLICAVEL,
-    INDEFINIDO,
-    NAO_APLICAVEL,
-    AxisProgress,
-    HourProgress,
+    _UNDEFINED,
+    AEU_ACTIVITY_TYPE,
+    AAC_ACTIVITY_TYPE,
+    _progress_for_matrix,
 )
 from app.versioning.snapshots import prepare_versioned_requisicao_snapshot
 from tests.test_turma_hour_indicators import (  # noqa: F401  (pytest fixture)
@@ -48,91 +49,67 @@ def _row(hours, *, base=1, eixo="AAC", semestre=None, total=None, data="2026-03-
 
 # --------------------------------------------------------------- owner: hours
 
-def test_each_semester_is_capped_at_the_semester_limit():
-    rows = [_row(30, semestre=40, data="2026-02-01"), _row(25, semestre=40, data="2026-05-01"),
-            _row(50, semestre=40, data="2026-09-01")]
-    hours = effective_hours_by_axis(rows)["AAC"]
-    assert hours == AxisHours(approved=105.0, effective=80.0)  # 2026/1: 55->40; 2026/2: 50->40
-
-
-def test_the_semesters_together_are_capped_at_the_total_limit():
-    rows = [_row(40, semestre=40, total=60, data="2025-03-01"), _row(40, semestre=40, total=60, data="2025-08-01")]
-    assert effective_hours_by_axis(rows)["AAC"] == AxisHours(approved=80.0, effective=60.0)
-
-
-def test_requests_without_an_event_date_form_one_capped_bucket():
-    rows = [_row(30, semestre=40, data=None), _row(30, semestre=40, data="sem data"),
-            _row(10, semestre=40, data="2026-03-01")]
-    assert effective_hours_by_axis(rows)["AAC"] == AxisHours(approved=70.0, effective=50.0)
-
-
-def test_rules_are_capped_separately_and_unlimited_rules_count_whole():
-    rows = [_row(50, base=1, total=40), _row(50, base=2, total=40), _row(70, base=3)]
-    assert effective_hours_by_axis(rows)["AAC"] == AxisHours(approved=170.0, effective=150.0)
-
-
-def test_a_different_frozen_rule_of_the_same_activity_keeps_its_own_cap():
-    rows = [_row(40, base=1, total=40), _row(40, base=1, total=60)]
-    assert effective_hours_by_axis(rows)["AAC"].effective == 80.0
+def test_every_approved_hour_counts_even_beyond_the_activity_limits():
+    rows = [_row(55, semestre=40), _row(50, semestre=40, data="2026-09-10"),  # 2026/1 and 2026/2
+            _row(70, base=2, total=60), _row(30, base=3, semestre=20, data=None)]
+    assert approved_hours_by_axis(rows) == {"AAC": 205.0, "AEU": 0.0}
 
 
 def test_only_approved_requests_count_and_axes_do_not_mix():
     rows = [_row(20), _row(15, status="Deferida Parcialmente"), _row(99, status="Pendente"),
-            _row(99, status="Indeferida"), _row(30, eixo="AEU", total=10)]
-    hours = effective_hours_by_axis(rows)
-    assert hours["AAC"] == AxisHours(approved=35.0, effective=35.0)
-    assert hours["AEU"] == AxisHours(approved=30.0, effective=10.0)
+            _row(50, status="Indeferida"), _row(30, eixo="AEU", semestre=10)]
+    assert approved_hours_by_axis(rows) == {"AAC": 35.0, "AEU": 30.0}
 
 
 # ---------------------------------------------------------- owner: attainment
 
-def _progress(aac=(APLICAVEL, 160.0), aeu=(APLICAVEL, 80.0), inconsistencies=()):
-    def axis(spec):
-        state, target = spec
-        return AxisProgress(state=state, target=target if state == APLICAVEL else None)
-    return HourProgress(aac=axis(aac), aeu=axis(aeu), total=AxisProgress(state=APLICAVEL),
-                        inconsistencies=tuple(inconsistencies))
+_MATRIX = {"horas_aac_obrigatorias": 160, "horas_extensao_obrigatorias": 80}
+_BOTH = {AAC_ACTIVITY_TYPE, AEU_ACTIVITY_TYPE}
 
 
-def _att(progress, aac=(0, 0), aeu=(0, 0)):
-    return student_attainment(progress, {"AAC": AxisHours(*aac), "AEU": AxisHours(*aeu)})
+def _att(aac=0.0, aeu=0.0, *, matrix=_MATRIX, offered=_BOTH):
+    """A student's attainment through the real arithmetic; ``matrix=None``: no Matrix."""
+    progress = _UNDEFINED if matrix is None else _progress_for_matrix(matrix, offered, aac, aeu)
+    return student_attainment(progress, {"AAC": aac, "AEU": aeu})
 
 
-def test_effective_hours_decide_met_and_overall_not_the_approved_hours():
-    att = _att(_progress(), aac=(200, 150), aeu=(80, 80))
-    assert att.aac.approved == 200 and att.aac.effective == 150 and att.aac.met is False
-    assert att.aeu.met is True and att.complete is False
-    # credited: min(150,160) + min(80,80) = 230 of 240 -> 95 %
-    assert att.overall_pct == 95
+def test_each_axis_is_credited_up_to_its_requirement_and_shows_every_approved_hour():
+    att = _att(aac=200, aeu=80)
+    assert (att.aac.approved, att.aac.credited, att.aac.met) == (200, 160, True)
+    assert att.aeu.met is True and att.complete is True and att.overall_pct == 100
+    short = _att(aac=150, aeu=80)
+    assert short.aac.met is False and short.complete is False
+    assert short.overall_pct == (150 + 80) * 100 // 240  # 95
 
 
 def test_no_compensation_between_axes():
     # 100 h above the AAC requirement never make up for a short AEU.
-    att = _att(_progress(), aac=(260, 260), aeu=(40, 40))
+    att = _att(aac=260, aeu=40)
     assert att.aac.met is True and att.aeu.met is False and att.complete is False
     assert att.overall_pct == (160 + 40) * 100 // 240  # 83, not 100
+    assert att.progress.total.completed == 300  # the hours shown stay the approved ones
 
 
 def test_zero_target_or_not_offered_is_na_and_unknown_is_never_na_nor_complete():
-    na = _att(_progress(aeu=(APLICAVEL, 0.0)), aac=(160, 160))
+    na = _att(aac=160, matrix={"horas_aac_obrigatorias": 160, "horas_extensao_obrigatorias": 0})
     assert na.aeu.not_applicable and not na.aeu.applies and na.complete is True and na.overall_pct == 100
-    nothing_required = _att(_progress(aac=(APLICAVEL, 0.0), aeu=(NAO_APLICAVEL, None)))
+    nothing_required = _att(matrix={"horas_aac_obrigatorias": 0, "horas_extensao_obrigatorias": 0},
+                            offered={AAC_ACTIVITY_TYPE})
     assert nothing_required.complete is True and nothing_required.overall_pct is None
-    no_matrix = _att(_progress(aac=(INDEFINIDO, None), aeu=(INDEFINIDO, None)), aac=(300, 300))
+    no_matrix = _att(aac=300, matrix=None)
     assert no_matrix.complete is None and no_matrix.overall_pct is None
     assert no_matrix.aac.unknown and not no_matrix.aac.not_applicable
-    inconsistent = _att(_progress(aeu=(NAO_APLICAVEL, None), inconsistencies=("AEU",)), aac=(160, 160))
+    inconsistent = _att(aac=160, offered={AAC_ACTIVITY_TYPE})  # AEU 80 h required, not offered
     assert inconsistent.aeu.unknown and not inconsistent.aeu.not_applicable
-    assert inconsistent.complete is None
+    assert inconsistent.complete is None and inconsistent.overall_pct is None
 
 
 def test_class_summary_counts_active_students_and_keeps_unknown_apart():
-    p = _progress()
     students = [
-        _att(p, aac=(160, 160), aeu=(80, 80)),     # complete
-        _att(p, aac=(200, 120), aeu=(80, 80)),     # AAC pending (capped)
-        _att(p, aac=(0, 0), aeu=(0, 0)),           # both pending
-        _att(_progress(aac=(INDEFINIDO, None), aeu=(INDEFINIDO, None))),  # unknown
+        _att(aac=160, aeu=80),     # complete
+        _att(aac=120, aeu=80),     # AAC pending
+        _att(),                    # both pending
+        _att(matrix=None),         # unknown
     ]
     summary = turma_attainment_summary(students)
     assert summary.pendencias == {"AAC": 2, "AEU": 1}
@@ -140,22 +117,35 @@ def test_class_summary_counts_active_students_and_keeps_unknown_apart():
     assert summary.finalizados_pct == 33
 
 
+def test_class_sums_credit_each_student_and_keep_unknown_out_of_the_total():
+    students = [
+        _att(aac=320, aeu=80),                      # 320 h AAC credit 160, never another's
+        _att(aac=0, aeu=0),
+        _att(aac=100, offered={AAC_ACTIVITY_TYPE}),  # AEU unknown (inconsistent Matrix)
+        _att(aac=500, matrix=None),                 # no Matrix: nothing applies
+    ]
+    assert summed_attainment(students, ("AAC",)) == (160 + 0 + 100, 3 * 160)
+    assert summed_attainment(students, ("AEU",)) == (80, 2 * 80)
+    # A total counts only students whose requirement is known.
+    assert summed_attainment(students, ("AAC", "AEU")) == (160 + 80, 2 * 240)
+
+
 def test_class_summary_na_and_no_determinable_student():
-    aac_only = _progress(aeu=(APLICAVEL, 0.0))
-    summary = turma_attainment_summary([_att(aac_only, aac=(160, 160)), _att(aac_only)])
+    aac_only = {"horas_aac_obrigatorias": 160, "horas_extensao_obrigatorias": 0}
+    summary = turma_attainment_summary([_att(aac=160, matrix=aac_only), _att(matrix=aac_only)])
     assert summary.pendencias == {"AAC": 1, "AEU": None} and summary.finalizados_pct == 50
-    unknown = turma_attainment_summary([_att(_progress(aac=(INDEFINIDO, None), aeu=(INDEFINIDO, None)))])
+    unknown = turma_attainment_summary([_att(matrix=None)])
     assert unknown.determinaveis == 0 and unknown.finalizados_pct is None and unknown.indeterminados == 1
     assert turma_attainment_summary([]).finalizados_pct is None
 
 
 def test_filters_require_the_axis_to_apply_and_both_for_the_combined_option():
-    both = _att(_progress(), aac=(160, 160), aeu=(80, 80))
-    aac_na_aeu = _att(_progress(aeu=(APLICAVEL, 0.0)), aac=(160, 160))
-    capped = _att(_progress(), aac=(200, 150), aeu=(80, 80))
+    both = _att(aac=160, aeu=80)
+    aac_na_aeu = _att(aac=160, matrix={"horas_aac_obrigatorias": 160, "horas_extensao_obrigatorias": 0})
+    short = _att(aac=150, aeu=80)
     assert [matches_attainment_filter(both, o) for o in ("aac", "aeu", "ambos")] == [True, True, True]
     assert [matches_attainment_filter(aac_na_aeu, o) for o in ("aac", "aeu", "ambos")] == [True, False, False]
-    assert [matches_attainment_filter(capped, o) for o in ("aac", "aeu", "ambos")] == [False, True, False]
+    assert [matches_attainment_filter(short, o) for o in ("aac", "aeu", "ambos")] == [False, True, False]
     assert matches_attainment_filter(both, "outro") is False
 
 
@@ -214,9 +204,9 @@ def test_completion_filters_select_rows(env):
     assert '"cumprimento"' in schema and "AAC e AEU cumpridas" in html_lib.unescape(schema)
 
 
-def test_meter_fills_with_effective_hours_and_keeps_the_approved_number(env):
-    """A student over a semester limit: the cell shows the approved hours, the
-    meter and the "met" state follow the hours within the limit."""
+def test_hours_beyond_an_activity_limit_count_toward_the_meter_and_completion(env):
+    """A student over a semester limit: every approved hour counts, the meter
+    fills up to the requirement and the axis reads met."""
     turma_a, matriz_a = env["turmas"]["A"], env["turmas"]["matriz_a"]
     with main.app.app_context():
         conn = main.get_db_connection()
@@ -235,14 +225,15 @@ def test_meter_fills_with_effective_hours_and_keeps_the_approved_number(env):
                  "Curso de prevenção de incêndios em hangares", "Deferida", snap.snapshot_json),
             )
         conn.commit()
-    cells = _cells(_page(env["client"], turma_a))
+    page = _page(env["client"], turma_a)
+    cells = _cells(page)
     text, fill, label = _read(cells["Gustavo Lopes Martins"][0])
-    # 170 h approved; 40 + 40 within the semester limit -> 80 of 160 = 50 %.
-    assert text == "170" and fill == 50.0
-    assert label == "170 h aprovadas, 80 h dentro dos limites, de 160 h exigidas"
-    assert "inline-progress--met" not in cells["Gustavo Lopes Martins"][0]
-    # Without the cap the bar would be full (mutation probe: approved fills it).
-    assert fill < min(100.0, 170 * 100 / 160)
+    # 170 h approved of 160 required: met, the meter full (a per-activity cap
+    # would leave 40 + 40 = 80 h, 50 %).
+    assert text == "170" and fill == 100.0
+    assert label == "170 h aprovadas de 160 h exigidas"
+    assert "inline-progress--met" in cells["Gustavo Lopes Martins"][0]
+    assert "dentro dos limites" not in page
     # The stored hours are untouched.
     with main.app.app_context():
         stored = main.get_db_connection().execute(
@@ -309,3 +300,33 @@ def test_the_header_labels_never_overlap_from_phone_to_desktop(workspace):
             assert geo["pageOverflow"] <= 0, (width, geo)
     finally:
         session.close()
+
+
+def test_admin_dashboard_credits_each_student_per_axis(env):
+    """The dashboard's class percentages and distribution read the same
+    attainment: a student's surplus never covers another's shortfall, nor one
+    axis the other's; the hours shown stay the approved ones."""
+    from app.views.admin.dashboard import _build_admin_dashboard_turma_cards
+
+    turma_a = env["turmas"]["A"]
+    with main.app.app_context():
+        conn = main.get_db_connection()
+        template = dict(conn.execute(
+            "SELECT r.* FROM requisicoes r JOIN alunos a ON a.id=r.aluno_id"
+            " WHERE a.nome='Daniel Souza Prado' AND r.atividade_versao_id IN"
+            " (SELECT id FROM atividade_versao WHERE eixo='AAC') LIMIT 1").fetchone())
+        aluno_id = _add_student(conn, turma_a, 91, "Gustavo Lopes Martins", "Ativo")
+        columns = [c for c in template if c != "id"]
+        values = dict(template, aluno_id=aluno_id, horas_solicitadas=240, horas_deferidas=240)
+        conn.execute(f"INSERT INTO requisicoes ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+                     [values[c] for c in columns])
+        conn.commit()
+        cards, total_geral, _stats = _build_admin_dashboard_turma_cards(conn)
+    card = {c["id"]: c for c in cards}[turma_a]
+    # AAC credited 0+35+116+150+160+160(183)+160(240) = 781 of 7 x 160; AEU 220 of 7 x 80.
+    assert (card["aac_pct"], card["aeu_pct"], card["total_pct"]) == (69, 39, 59)  # pooled: 78, 41, 66
+    assert (card["aac_hours_fmt"], card["aeu_hours_fmt"]) == ("884", "235")
+    # Active students by overall %: Eduarda 100; Daniel 95; Carla 65, Gustavo 66 (not 100); Ana 0, Bruno 22.
+    assert [b["count"] for b in card["attainment_buckets"]] == [1, 1, 2, 0, 2]
+    card_b = {c["id"]: c for c in cards}[env["turmas"]["B"]]
+    assert card_b["aac_pct"] == (48 + 160) * 100 // 320  # 65; pooled 68

@@ -12,19 +12,14 @@
       hidden text, which the list search would read as row text).
     - plain: the number alone; the requirement is unknown.
 
-    The meter is filled by the effective hours (UI-B52: approved hours within
-    each activity's limits); `effective` is them formatted. When they fall
-    short of the approved hours, the label says how many count. -#}
-{% macro inline_progress(indicator, value, required, effective=None) -%}
+    The meter is filled by the approved hours up to the requirement (every
+    approved hour counts, ACAD-PROGRESS-02). -#}
+{% macro inline_progress(indicator, value, required) -%}
   {%- if indicator.kind == 'progress' -%}
-    {%- if indicator.capped_by_limits and effective -%}
-      {%- set meter_text = value ~ ' h aprovadas, ' ~ effective ~ ' h dentro dos limites, de ' ~ required ~ ' h exigidas' -%}
-    {%- else -%}
-      {%- set meter_text = value ~ ' h aprovadas de ' ~ required ~ ' h exigidas' -%}
-    {%- endif -%}
+    {%- set meter_text = value ~ ' h aprovadas de ' ~ required ~ ' h exigidas' -%}
     <span class="inline-progress{{ ' inline-progress--met' if indicator.fill_pct >= 100 }}" role="meter" aria-valuemin="0"
           aria-valuemax="{{ indicator.required }}"
-          aria-valuenow="{{ [indicator.effective if indicator.effective is not none else indicator.approved, indicator.required]|min }}"
+          aria-valuenow="{{ [indicator.approved, indicator.required]|min }}"
           aria-valuetext="{{ meter_text }}"
           title="{{ meter_text }}"
           style="--inline-progress:{{ '%.2f'|format(indicator.fill_pct) }}%"><span class="inline-progress__value">{{ value }}</span></span>

@@ -1,20 +1,13 @@
-"""Effective academic attainment: approved hours counted within their limits.
+"""Academic attainment of a student: approved hours against their Matrix.
 
-A student's approved hours are recorded as confirmed (an administrator may
-approve beyond an activity's limit, UI-B51) and are never rewritten. What
-counts toward the student's requirement is the *effective* hours:
-
-1. Per frozen activity rule -- the exact rule ``app.versioning.request_limits``
-   counts by (``atividade_base_id`` + ``eixo`` + ``limite_semestre`` +
-   ``limite_total``) -- the approved hours of each event semester are capped
-   at ``limite_semestre``; requests without a parseable event date form one
-   bucket of their own, capped the same way.
-2. The sum of those semesters is capped at ``limite_total``.
-3. Per axis, the effective hours are the sum over its rules, and only up to
-   the axis requirement is *credited* toward completion.
-
-Nothing compensates between students or between axes: each cap applies to its
-own rule, and each axis is credited against its own requirement.
+Every explicitly approved hour counts, including hours approved beyond an
+activity's semester or total limit -- those limits are thresholds for the
+UI-B51 confirmation, never for counting (ACAD-PROGRESS-02). Approved hours are
+never rewritten nor truncated. Each student's contribution is credited only up
+to the requirement of each axis (AAC, AEU) of their own effective Matrix:
+nothing compensates between axes or between students. The arithmetic
+(``credited``, percentages) is ``app.student_hour_progress``'s; this module
+reads it per student and adds completion, the class metrics and the filters.
 
 Whether an axis applies, its requirement and the unknown cases come from
 ``app.student_hour_progress`` (the effective Matrix): ``APLICAVEL`` with a
@@ -25,7 +18,6 @@ offer is "NA"; no Matrix, or a positive target on an axis without activities
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable, Mapping
 
@@ -37,22 +29,9 @@ from app.student_hour_progress import (
     HourProgress,
     read_students_hour_progress,
 )
-from app.versioning.request_limits import (
-    APPROVED_STATUSES,
-    parse_event_date,
-    semester_label_for_date,
-)
+from app.versioning.request_limits import APPROVED_STATUSES
 
 AXES = (AXIS_AAC, AXIS_AEU)
-
-
-def _as_float(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _field(row, key, default=None):
@@ -73,68 +52,38 @@ def _approved(row) -> float:
         return 0.0
 
 
-def _capped(value: float, limit: float | None) -> float:
-    return value if limit is None else min(value, max(0.0, limit))
-
-
-@dataclass(frozen=True)
-class AxisHours:
-    """Approved and effective hours of one axis of one student."""
-
-    approved: float = 0.0
-    effective: float = 0.0
-
-
-def effective_hours_by_axis(history_rows: Iterable) -> dict[str, AxisHours]:
-    """``{"AAC": AxisHours, "AEU": AxisHours}`` for one student's history.
+def approved_hours_by_axis(history_rows: Iterable) -> dict[str, float]:
+    """``{"AAC": hours, "AEU": hours}``: one student's approved hours per axis.
 
     ``history_rows`` are the student's requests (``HistoricalRequestRead`` or
-    mappings with the frozen rule fields); only approved ones count.
+    mappings); only approved ones count, each with all its approved hours.
     """
-    # rule -> semester label (None: no parseable date) -> approved hours
-    buckets: dict[tuple, dict[str | None, float]] = defaultdict(lambda: defaultdict(float))
-    limits: dict[tuple, tuple[float | None, float | None]] = {}
     approved = {axis: 0.0 for axis in AXES}
     for row in history_rows:
         if str(_field(row, "status", "") or "") not in APPROVED_STATUSES:
             continue
         eixo = str(_field(row, "eixo", "") or "")
-        if eixo not in approved:
-            continue
-        hours = _approved(row)
-        approved[eixo] += hours
-        semestre = _as_float(_field(row, "limite_semestre"))
-        total = _as_float(_field(row, "limite_total"))
-        rule = (_field(row, "atividade_base_id"), eixo, semestre, total)
-        limits[rule] = (semestre, total)
-        label = semester_label_for_date(parse_event_date(_field(row, "data_evento")))
-        buckets[rule][label] += hours
-    effective = {axis: 0.0 for axis in AXES}
-    for rule, by_semester in buckets.items():
-        semestre, total = limits[rule]
-        within_semesters = sum(_capped(hours, semestre) for hours in by_semester.values())
-        effective[rule[1]] += _capped(within_semesters, total)
-    return {
-        axis: AxisHours(approved=round(approved[axis], 2), effective=round(effective[axis], 2))
-        for axis in AXES
-    }
+        if eixo in approved:
+            approved[eixo] += _approved(row)
+    return {axis: round(hours, 2) for axis, hours in approved.items()}
 
 
 @dataclass(frozen=True)
 class AxisAttainment:
     """One axis of a student, read against the effective Matrix.
 
-    ``state`` is the ``app.student_hour_progress`` state. ``required`` is the
-    positive requirement, or ``None`` when the axis has none (NA) or it is
-    unknown. ``met`` is ``True`` / ``False`` against a requirement, ``None``
-    otherwise. ``inconsistent``: the Matrix requires hours of an axis it
-    offers no activity of -- unknown, not NA.
+    ``state`` is the ``app.student_hour_progress`` state. ``approved`` is the
+    actual approved hours. ``required`` is the positive requirement, or
+    ``None`` when the axis has none (NA) or it is unknown; ``credited`` is the
+    approved hours up to it. ``met`` is ``True`` / ``False`` against a
+    requirement, ``None`` otherwise. ``inconsistent``: the Matrix requires
+    hours of an axis it offers no activity of -- unknown, not NA.
     """
 
     state: str
     approved: float
-    effective: float
     required: float | None = None
+    credited: float = 0.0
     met: bool | None = None
     inconsistent: bool = False
 
@@ -150,10 +99,6 @@ class AxisAttainment:
     @property
     def not_applicable(self) -> bool:
         return not self.applies and not self.unknown
-
-    @property
-    def credited(self) -> float:
-        return min(self.effective, self.required) if self.applies else 0.0
 
 
 @dataclass(frozen=True)
@@ -172,24 +117,24 @@ class StudentAttainment:
         return self.aac if axis == AXIS_AAC else self.aeu
 
 
-def _axis_attainment(progress: HourProgress, axis: str, hours: AxisHours) -> AxisAttainment:
+def _axis_attainment(progress: HourProgress, axis: str, approved: float) -> AxisAttainment:
     item = progress.aac if axis == AXIS_AAC else progress.aeu
-    inconsistent = axis in progress.inconsistencies
     required = item.target if item.state == APLICAVEL and item.has_target else None
-    met = None if required is None else hours.effective >= required
     return AxisAttainment(
         state=item.state,
-        approved=hours.approved,
-        effective=hours.effective,
+        approved=approved,
         required=required,
-        met=met,
-        inconsistent=inconsistent,
+        credited=item.credited if required is not None else 0.0,
+        met=None if required is None else item.credited >= required,
+        inconsistent=axis in progress.inconsistencies,
     )
 
 
-def student_attainment(progress: HourProgress, hours_by_axis: Mapping[str, AxisHours]) -> StudentAttainment:
+def student_attainment(progress: HourProgress, approved_by_axis: Mapping[str, float]) -> StudentAttainment:
+    """A student's attainment from their ``progress`` (built on the same
+    approved hours) and the approved hours per axis to display."""
     axes = {
-        axis: _axis_attainment(progress, axis, hours_by_axis.get(axis, AxisHours()))
+        axis: _axis_attainment(progress, axis, float(approved_by_axis.get(axis, 0.0) or 0.0))
         for axis in AXES
     }
     unknown = any(item.unknown for item in axes.values())
@@ -198,8 +143,7 @@ def student_attainment(progress: HourProgress, hours_by_axis: Mapping[str, AxisH
         complete, overall = None, None
     else:
         complete = all(item.met for item in required)
-        target = sum(item.required for item in required)
-        overall = int(sum(item.credited for item in required) * 100 // target) if target > 0 else None
+        overall = progress.total.pct if required else None
     return StudentAttainment(
         aac=axes[AXIS_AAC], aeu=axes[AXIS_AEU], overall_pct=overall, complete=complete, progress=progress
     )
@@ -211,12 +155,12 @@ def read_students_attainment(conn, history_by_aluno: Mapping[int, Iterable]) -> 
     The Matrix of each student is resolved by
     ``app.student_hour_progress.read_students_hour_progress``.
     """
-    hours = {aluno_id: effective_hours_by_axis(rows) for aluno_id, rows in history_by_aluno.items()}
+    approved = {aluno_id: approved_hours_by_axis(rows) for aluno_id, rows in history_by_aluno.items()}
     progress = read_students_hour_progress(
         conn,
-        {aluno_id: (h[AXIS_AAC].approved, h[AXIS_AEU].approved) for aluno_id, h in hours.items()},
+        {aluno_id: (hours[AXIS_AAC], hours[AXIS_AEU]) for aluno_id, hours in approved.items()},
     )
-    return {aluno_id: student_attainment(progress[aluno_id], hours[aluno_id]) for aluno_id in hours}
+    return {aluno_id: student_attainment(progress[aluno_id], approved[aluno_id]) for aluno_id in approved}
 
 
 # ---------------------------------------------------------------------------
@@ -263,6 +207,28 @@ def turma_attainment_summary(active_students: Iterable[StudentAttainment]) -> Tu
     )
 
 
+def summed_attainment(students: Iterable[StudentAttainment], axes=AXES) -> tuple[float, float]:
+    """``(credited, required)`` hours summed over ``students`` for ``axes``.
+
+    Each student contributes their own credited hours (at most each axis
+    requirement), so no student's surplus covers another's shortfall. For one
+    axis, every student it applies to counts; for several (a total), only
+    students whose requirement is known -- an unknown student reads unknown,
+    as on their own. ``credited_pct`` turns the pair into a percentage.
+    """
+    credited = required = 0.0
+    several = len(tuple(axes)) > 1
+    for student in students:
+        if several and student.complete is None:
+            continue
+        for axis in axes:
+            item = student.axis(axis)
+            if item.applies:
+                credited += item.credited
+                required += item.required
+    return credited, required
+
+
 FILTER_AAC_CUMPRIDA = "aac"
 FILTER_AEU_CUMPRIDA = "aeu"
 FILTER_AMBOS_CUMPRIDOS = "ambos"
@@ -289,16 +255,16 @@ def matches_attainment_filter(attainment: StudentAttainment, option: str) -> boo
 __all__ = [
     "AXES",
     "AxisAttainment",
-    "AxisHours",
     "FILTER_AAC_CUMPRIDA",
     "FILTER_AEU_CUMPRIDA",
     "FILTER_AMBOS_CUMPRIDOS",
     "FILTER_OPTIONS",
     "StudentAttainment",
     "TurmaAttainmentSummary",
-    "effective_hours_by_axis",
+    "approved_hours_by_axis",
     "matches_attainment_filter",
     "read_students_attainment",
     "student_attainment",
+    "summed_attainment",
     "turma_attainment_summary",
 ]

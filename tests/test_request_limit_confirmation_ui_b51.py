@@ -363,6 +363,18 @@ def test_the_read_only_view_offers_no_limit_check(env):
     assert "data-limit-check" not in html and 'id="limit-confirmation-dialog"' not in html
 
 
+def test_the_dialog_notes_say_confirmed_hours_count_up_to_the_axis_requirement():
+    """ACAD-PROGRESS-02: activity limits only ask; every approved hour counts
+    toward the student's progress, which credits each axis up to its requirement."""
+    with main.app.test_request_context():
+        macro = main.app.jinja_env.get_template("components/limit_confirmation_dialog.html").module
+        admin, aluno = str(macro.limit_confirmation_dialog("admin")), str(macro.limit_confirmation_dialog("aluno"))
+    assert "contam no progresso do aluno até a carga horária exigida em cada eixo" in admin
+    assert "a coordenação decide quantas horas deferir." in aluno
+    for text in (admin, aluno):
+        assert "dentro dos limites" not in text and "considera apenas" not in text
+
+
 # ------------------------------------------------ R2 review repairs (S1-S4)
 
 

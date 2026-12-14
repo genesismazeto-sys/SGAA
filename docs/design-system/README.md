@@ -826,10 +826,10 @@ and Total AE of Detalhes da turma.
 
 Enforced by `tests/test_turma_hour_indicators_browser.py`.
 
-The meter fills with the effective hours (UI-B52,
-`app.academic_attainment`: approved hours within each activity's limits) and
-"met" follows them; the number stays the approved hours, and the label says
-how many count when a limit cuts them.
+The meter fills with the approved hours up to the requirement and "met"
+follows them (ACAD-PROGRESS-02: every approved hour counts, including hours
+approved beyond an activity's limit; each axis credits at most its
+requirement); the number stays the approved hours.
 
 ### 2.11 Turma meta strip (ACAD-PROGRESS-01)
 

@@ -260,3 +260,15 @@ def test_owner_states_without_a_matrix_and_with_a_consistent_one(env):
     assert consistent.aac.pct == 100  # an axis is capped at complete
     assert {undefined.aac.state, undefined.aeu.state, undefined.total.state} == {INDEFINIDO}
     assert undefined.total.pct is None
+
+
+def test_total_credits_each_axis_up_to_its_target_without_compensation(env):
+    """ACAD-PROGRESS-02: AAC above its target never makes up for a short AEU;
+    the hours shown stay the approved ones."""
+    _set_targets(160, 80)
+    _approved(env["client"], "AAC", 200)
+    html = _dashboard(env["client"])
+    assert _card(html, "acad") == {"value": "200/160 h", "sub": "100% cumprido", "meter": True, "percent": True}
+    assert _card(html, "ext") == {"value": "0/80 h", "sub": "0% cumprido", "meter": True, "percent": True}
+    # credited 160 + 0 of 240 -> 66 % (summing the approved hours would read 83 %).
+    assert _total(html) == {"value": "200/240 h (66%)", "meter": True}
