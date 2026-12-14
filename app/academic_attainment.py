@@ -25,7 +25,7 @@ from app.student_hour_progress import (
     APLICAVEL,
     AXIS_AAC,
     AXIS_AEU,
-    INDEFINIDO,
+    UNKNOWN_STATES,
     HourProgress,
     read_students_hour_progress,
 )
@@ -94,7 +94,7 @@ class AxisAttainment:
 
     @property
     def unknown(self) -> bool:
-        return self.state == INDEFINIDO or self.inconsistent
+        return self.state in UNKNOWN_STATES or self.inconsistent
 
     @property
     def not_applicable(self) -> bool:

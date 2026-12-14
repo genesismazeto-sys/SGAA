@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import math
 import os
 import traceback
 import datetime
@@ -23,6 +22,7 @@ from app.comprovantes import (
     upload_comprovantes,
 )
 from app.db import ensure_turmas_matriz_schema, get_db_connection, write_transaction
+from app.request_hours import requested_hours
 from app.request_limit_assessment import (
     CONFIRMATION_FIELD,
     ApprovalEventDateInvalid,
@@ -186,10 +186,11 @@ def admin_importar_requisicoes():
                     horas_solicitadas = 0.0
                     horas_deferidas = None
                     if horas_raw is not None:
-                        try:
-                            horas_solicitadas = float(horas_raw)
-                        except (ValueError, TypeError) as e_horas:
-                            logger.warning(f"Linha {row_index}: horas inválidas '{horas_raw}'. {e_horas}")
+                        parsed_horas = requested_hours(horas_raw)
+                        if parsed_horas is None:
+                            logger.warning(f"Linha {row_index}: horas inválidas '{horas_raw}'.")
+                        else:
+                            horas_solicitadas = parsed_horas
                     else:
                         logger.warning(f"Linha {row_index}: horas ausentes, usando 0.0.")
 
@@ -784,11 +785,8 @@ def admin_nova_requisicao():
         flash("Informe o nome do evento.", "error")
         return redirect(url_for("admin_requisicoes", **redirect_kwargs))
 
-    try:
-        horas_solicitadas = float(horas_raw)
-        if horas_solicitadas < 0:
-            raise ValueError()
-    except Exception:
+    horas_solicitadas = requested_hours(horas_raw)
+    if horas_solicitadas is None:
         flash("Informe um valor válido para horas solicitadas.", "error")
         return redirect(url_for("admin_requisicoes", **redirect_kwargs))
 
@@ -925,11 +923,8 @@ def admin_editar_requisicao(req_id):
         flash("Informe o nome do evento.", "error")
         return redirect(url_for("admin_requisicoes", **redirect_kwargs))
 
-    try:
-        horas_solicitadas = float(horas_raw)
-        if horas_solicitadas < 0:
-            raise ValueError()
-    except Exception:
+    horas_solicitadas = requested_hours(horas_raw)
+    if horas_solicitadas is None:
         flash("Informe um valor válido para horas solicitadas.", "error")
         return redirect(url_for("admin_requisicoes", **redirect_kwargs))
 
@@ -1295,11 +1290,8 @@ def admin_processar_requisicao(req_id):
             return _processing_refusal(req_id)
         # normaliza horas_deferidas se necessário
         if status == "Deferida Parcialmente":
-            try:
-                horas_deferidas = float(horas_deferidas)
-                if horas_deferidas < 0 or not math.isfinite(horas_deferidas):
-                    raise ValueError()
-            except Exception:
+            horas_deferidas = requested_hours(horas_deferidas)
+            if horas_deferidas is None:
                 flash("Informe um número válido para horas deferidas.", "error")
                 return _processing_refusal(req_id)
 

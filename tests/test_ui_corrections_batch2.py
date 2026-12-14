@@ -465,7 +465,8 @@ DECISIONS = """JSON.stringify(Array.from(document.querySelectorAll(%s)).filter(b
   const ir = i.getBoundingClientRect(), lr = l.getBoundingClientRect();
   const token = t => { const d = document.createElement('div'); d.style.color = 'var(' + t + ')'; document.body.appendChild(d);
                        const c = getComputedStyle(d).color; d.remove(); return c; };
-  const family = b.classList.contains('btn-indeferir') ? 'negative' : b.classList.contains('btn-parcial') ? 'caution' : 'positive';
+  const family = b.classList.contains('btn-indeferir') ? 'negative' : b.classList.contains('btn-parcial') ? 'caution'
+               : b.classList.contains('btn-deferir-parcial') ? 'partial' : 'positive';
   return {label: l.textContent, action: b.dataset.action || b.dataset.processStatus, pressed: b.getAttribute('aria-pressed'),
     h: r.height, top: Math.round(r.top), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft + ' ' + cs.paddingRight,
     color: cs.color, bg: cs.backgroundColor, edge: cs.borderTopColor, edgeWidth: cs.borderTopWidth,

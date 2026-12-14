@@ -17,6 +17,7 @@ import pytest
 import main
 from app.student_hour_progress import (
     APLICAVEL,
+    INCONSISTENTE,
     INDEFINIDO,
     NAO_APLICAVEL,
     read_student_hour_progress,
@@ -123,6 +124,7 @@ def _dashboard(client):
 
 
 NA = {"value": "NA", "sub": "Não se aplica", "meter": False, "percent": False}
+INCONSISTENT = {"value": "-", "sub": "Matriz inconsistente", "meter": False, "percent": False}
 
 
 def test_both_axes_show_numbers_and_zero_hours_is_zero_percent_not_na(env):
@@ -216,7 +218,10 @@ def test_offered_axis_without_a_target_never_reads_as_complete(env):
     assert _total(html) == {"value": "0/80 h (0%)", "meter": True}
 
 
-def test_target_without_activities_is_reported_and_left_unchanged(env, caplog):
+def test_target_without_activities_is_unknown_reported_and_left_unchanged(env, caplog):
+    """ACAD-PROGRESS-03: a requirement on an axis the Matrix offers no activity
+    of is unknown -- not NA, and the total cannot be computed without it (the
+    admin surfaces read the student the same way)."""
     _set_targets(160, 120)
     _drop_axis("AEU")
     matriz_id = _matriz_id()
@@ -228,10 +233,11 @@ def test_target_without_activities_is_reported_and_left_unchanged(env, caplog):
                 completed_aac=0, completed_aeu=0,
             )
 
-    assert _card(html, "ext") == NA
-    assert _total(html) == {"value": "0/160 h (0%)", "meter": True}
+    assert _card(html, "ext") == INCONSISTENT
+    assert _total(html) == {"value": "Matriz inconsistente", "meter": False}
     assert progress.inconsistencies == ("AEU",)
-    assert (progress.aac.state, progress.aeu.state) == (APLICAVEL, NAO_APLICAVEL)
+    assert (progress.aac.state, progress.aeu.state, progress.total.state) == (
+        APLICAVEL, INCONSISTENTE, INCONSISTENTE)
     assert any(
         "matrix_axis_target_without_activities" in record.getMessage()
         and f"matriz_id={matriz_id!r}" in record.getMessage()

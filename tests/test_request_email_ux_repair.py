@@ -414,7 +414,9 @@ def test_list_min_width_accounts_for_new_column():
     # 1212px with the old 120px status floor; 1092px for the other nine tracks
     # until UI-B53 (Aluno -40, Tipo -12, Atividade -80, Nome da atividade +200):
     # 1160px, and the status track is the shared token, stated once.
-    assert ".imp-req{ --imp-list-min-width:calc(1160px + var(--imp-status-col)); }" in LIST_CSS
+    # ACAD-PROGRESS-03 (fit at 1440 px): the ten minimums are 788px; with the
+    # gaps, the row's padding and border (138px), 926px.
+    assert ".imp-req{ --imp-list-min-width:calc(926px + var(--imp-status-col)); }" in LIST_CSS
 
 
 def test_header_has_blank_label_for_email_column():

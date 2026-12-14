@@ -248,6 +248,45 @@ def get_effective_matrix_for_student(conn, aluno_id: int):
     ).fetchone()
 
 
+#: Ids per batch; each binds them twice (800 parameters, under SQLite's
+#: historical 999 limit).
+_BATCH = 400
+
+
+def get_effective_matrices_for_students(conn, aluno_ids) -> dict:
+    """``get_effective_matrix_for_student`` for several students, one query
+    per batch of ids: ``{aluno_id: Matrix row or None}``.
+
+    The rule is the single-student one, unchanged: a Turma-bound student is
+    governed by the Turma's Matrix of the Turma's Curso (none when the Turma
+    has none, or one of another Curso); a student with no Turma by
+    ``alunos.matriz_id``. Each row carries ``aluno_ref`` beside the Matrix
+    columns.
+    """
+    ids = list(dict.fromkeys(int(aluno_id) for aluno_id in aluno_ids))
+    result = {aluno_id: None for aluno_id in ids}
+    for start in range(0, len(ids), _BATCH):
+        chunk = ids[start:start + _BATCH]
+        placeholders = ", ".join("?" for _ in chunk)
+        for row in conn.execute(
+            f"""
+            SELECT a.id AS aluno_ref, m.*
+              FROM alunos a
+              JOIN turmas t ON t.id=a.turma_id
+              JOIN matrizes_atividades m ON m.id=t.matriz_id AND m.curso_id=t.curso_id
+             WHERE a.id IN ({placeholders})
+            UNION ALL
+            SELECT a.id AS aluno_ref, m.*
+              FROM alunos a
+              JOIN matrizes_atividades m ON m.id=a.matriz_id
+             WHERE a.id IN ({placeholders}) AND a.turma_id IS NULL
+            """,
+            (*chunk, *chunk),
+        ).fetchall():
+            result[int(row["aluno_ref"])] = row
+    return result
+
+
 def get_allowed_activity_version_ids_for_student(conn, aluno_id: int):
     matriz = get_effective_matrix_for_student(conn, aluno_id)
     if not matriz:
@@ -266,6 +305,7 @@ __all__ = [
     "StudentMatrixError",
     "assign_student_matrix",
     "assign_student_to_turma",
+    "get_effective_matrices_for_students",
     "get_effective_matrix_for_student",
     "get_allowed_activity_version_ids_for_student",
     "list_assignable_matrices_for_student",

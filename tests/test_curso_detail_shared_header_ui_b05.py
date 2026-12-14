@@ -43,6 +43,7 @@ TURMA_DETAIL = ROOT / "templates" / "admin_detalhes_turma.html"
 HEADER_MACRO = ROOT / "templates" / "components" / "detail_header.html"
 HEADER_CSS = ROOT / "static" / "css" / "components" / "detail-header.css"
 GLOBAL_CSS = ROOT / "static" / "css" / "modern-style.css"
+TURMA_META_CSS = ROOT / "static" / "css" / "components" / "turma-meta-strip.css"
 COURSE_VIEW = ROOT / "app" / "views" / "admin" / "alunos_turmas_cursos.py"
 
 RAW_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(")
@@ -230,7 +231,9 @@ def test_label_sits_above_its_value_like_turma(populated):
     # Same vertical rhythm as the reference strip.
     css = GLOBAL_CSS.read_text(encoding="utf-8")
     assert "gap:5px" in re.search(r"\.detail-meta-block\{(.*?)\}", css, re.S).group(1)
-    turma = TURMA_DETAIL.read_text(encoding="utf-8")
+    # The reference strip's rule lives in its component since UI-B56; the Turma page links it.
+    assert "css/components/turma-meta-strip.css" in TURMA_DETAIL.read_text(encoding="utf-8")
+    turma = TURMA_META_CSS.read_text(encoding="utf-8")
     assert "gap:5px" in re.search(r"\.turma-meta-block\{(.*?)\}", turma, re.S).group(1)
 
 

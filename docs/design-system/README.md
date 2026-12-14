@@ -791,7 +791,9 @@ a level, a count or a tag is a chip (`.cfg-chip`): "Admin-only", "Total",
 in `tokens.css` and a `.badge.status-pill.status-<tone>` variant: positive,
 neutral, caution, negative, info and partial. `partial` (olive, text 6.9:1 on
 its background) is the partial grant, Deferida Parcialmente; `info` stays the
-blue of an intermediate access step. Which tone a status takes is
+blue of an intermediate access step. The partial-approval decision button
+(`.btn-deferir-parcial`, `modern-style.css`) takes the same olive family;
+Devolver keeps `.btn-parcial` (caution). Which tone a status takes is
 `app/status_presentation.py`, never a page; a request's label and tone together
 come from `request_status_display`, which reads a resubmitted returned request
 as "Retificada" in the Pendente tone.
@@ -802,7 +804,7 @@ A number that has a requirement can carry a compact meter **behind** it, in
 its own table or list cell: `components/inline_progress.html`
 `inline_progress(indicator, value, required)`, styled only by
 `components/inline-progress.css` (the page links it). First consumer: Total AAC
-and Total AE of Detalhes da turma.
+and Total AEU of Detalhes da turma.
 
 * The number is the information and keeps the cell's formatting, colour and
   centring; the meter is supplementary: a 64 × 20 px track (`--surface`,

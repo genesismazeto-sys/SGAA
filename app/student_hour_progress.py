@@ -16,6 +16,10 @@ Each axis reads as one of:
   out of the total.
 - ``INDEFINIDO``: the student has no effective Matrix, so applicability is
   unknown -- which is not "NA".
+- ``INCONSISTENTE``: the Matrix states a positive target for an axis it
+  offers no activity of; the requirement is unknown -- neither "NA" nor
+  progress (ACAD-PROGRESS-03). The total of such a Matrix is ``INCONSISTENTE``
+  too: it cannot be computed without that axis.
 
 This module is the one attainment arithmetic (ACAD-PROGRESS-02): every
 approved hour counts -- an activity's limits are only confirmation thresholds
@@ -27,8 +31,9 @@ applicable axes with a stated target, so neither axis makes up for the other.
 "NA" when the Matrix offers neither axis.
 
 A target stated for an axis the Matrix does not offer is an inconsistency of
-the Matrix record. It is reported (``HourProgress.inconsistencies`` and a
-warning naming the Matrix) and never corrected here.
+the Matrix record. It is reported (``INCONSISTENTE``,
+``HourProgress.inconsistencies`` and a warning naming the Matrix) and never
+corrected here.
 
 ``axis_indicator`` reads one axis for a compact list cell (Detalhes da turma):
 a meter against a positive requirement, "NA" for a requirement of 0, the bare
@@ -39,7 +44,7 @@ hours up to the requirement; the number shown is the approved hours.
 import logging
 from dataclasses import dataclass
 
-from app.student_matrix import get_effective_matrix_for_student
+from app.student_matrix import get_effective_matrices_for_students, get_effective_matrix_for_student
 from app.versioning.request_history import (
     AAC_ACTIVITY_TYPE,
     AEU_ACTIVITY_TYPE,
@@ -51,6 +56,9 @@ logger = logging.getLogger(__name__)
 APLICAVEL = "aplicavel"
 NAO_APLICAVEL = "nao_aplicavel"
 INDEFINIDO = "indefinido"
+INCONSISTENTE = "inconsistente"
+#: States whose requirement is unknown (never "NA", never progress).
+UNKNOWN_STATES = frozenset({INDEFINIDO, INCONSISTENTE})
 
 AXIS_AAC = "AAC"
 AXIS_AEU = "AEU"
@@ -118,12 +126,16 @@ def _progress_for_matrix(matriz, offered, completed_aac, completed_aeu) -> HourP
             credited = min(completed[axis], target) if target > 0 else 0.0
             axes[axis] = _applicable(completed[axis], target, credited)
             continue
-        axes[axis] = AxisProgress(state=NAO_APLICAVEL)
         if target > 0:
+            axes[axis] = AxisProgress(state=INCONSISTENTE)
             inconsistencies.append(axis)
+        else:
+            axes[axis] = AxisProgress(state=NAO_APLICAVEL)
 
     applicable = [item for item in axes.values() if item.state == APLICAVEL]
-    if applicable:
+    if inconsistencies:
+        total = AxisProgress(state=INCONSISTENTE)
+    elif applicable:
         # The goal is the sum of the stated targets; an axis without one shows
         # its own hours but cannot inflate the total percentage, and each axis
         # credits only up to its own target (no compensation between axes).
@@ -168,6 +180,15 @@ _UNDEFINED = HourProgress(
 )
 
 
+def read_matrix_hour_progress(conn, matriz) -> HourProgress:
+    """The states of a Matrix itself (no hours): which axes it requires, does
+    not apply, or leaves unknown. ``matriz`` None reads as ``INDEFINIDO``.
+    Used where a group shares one Matrix (a class on the admin dashboard)."""
+    if matriz is None:
+        return _UNDEFINED
+    return _progress_for_matrix(matriz, _offered_axes(conn, matriz["id"]), 0.0, 0.0)
+
+
 def read_student_hour_progress(conn, aluno_id: int, *, completed_aac, completed_aeu) -> HourProgress:
     """The student's AAC, AEU and total hour progress under their Matrix.
 
@@ -188,14 +209,16 @@ def read_students_hour_progress(conn, completed_by_aluno) -> dict:
     """``read_student_hour_progress`` for several students at once.
 
     ``completed_by_aluno`` maps ``aluno_id`` to ``(completed_aac,
-    completed_aeu)``. Each student's Matrix is still resolved by
-    ``get_effective_matrix_for_student``; only the offered-axes catalogue is
-    read once per Matrix, and an inconsistent Matrix is reported once.
+    completed_aeu)``. The Matrices are resolved in batches
+    (``get_effective_matrices_for_students``, the single-student rule), the
+    offered-axes catalogue is read once per Matrix, and an inconsistent Matrix
+    is reported once -- the queries grow with the Matrices, not the roster.
     """
+    matrices = get_effective_matrices_for_students(conn, completed_by_aluno)
     offered_by_matrix = {}
     result = {}
     for aluno_id, (completed_aac, completed_aeu) in completed_by_aluno.items():
-        matriz = get_effective_matrix_for_student(conn, aluno_id)
+        matriz = matrices[int(aluno_id)]
         if matriz is None:
             result[aluno_id] = _UNDEFINED
             continue
@@ -249,11 +272,9 @@ def axis_indicator(progress: HourProgress, axis: str, approved) -> AxisIndicator
     item = progress.aac if axis == AXIS_AAC else progress.aeu
     if item.state == INDEFINIDO:
         return AxisIndicator(kind=INDICATOR_PLAIN, approved=approved, reason="sem_matriz")
+    if item.state == INCONSISTENTE:
+        return AxisIndicator(kind=INDICATOR_PLAIN, approved=approved, reason="matriz_inconsistente")
     if item.state == NAO_APLICAVEL:
-        if axis in progress.inconsistencies:
-            return AxisIndicator(
-                kind=INDICATOR_PLAIN, approved=approved, reason="matriz_inconsistente"
-            )
         return AxisIndicator(kind=INDICATOR_NA, approved=approved)
     if not item.has_target:
         return AxisIndicator(kind=INDICATOR_NA, approved=approved)
@@ -273,13 +294,16 @@ __all__ = [
     "AxisIndicator",
     "AxisProgress",
     "HourProgress",
+    "INCONSISTENTE",
     "INDEFINIDO",
     "INDICATOR_NA",
     "INDICATOR_PLAIN",
     "INDICATOR_PROGRESS",
     "NAO_APLICAVEL",
+    "UNKNOWN_STATES",
     "axis_indicator",
     "credited_pct",
+    "read_matrix_hour_progress",
     "read_student_hour_progress",
     "read_students_hour_progress",
 ]

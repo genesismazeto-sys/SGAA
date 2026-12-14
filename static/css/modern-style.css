@@ -416,13 +416,16 @@ body{
 .btn.btn-action-ghost:focus-visible{ outline:2px solid var(--focus-ring-color); outline-offset:2px; }
 .btn.btn-indeferir{ --decision-ink:var(--status-negative-text); --decision-edge:var(--status-negative-dot); --decision-tint:var(--status-negative-bg); }
 .btn.btn-parcial{ --decision-ink:var(--status-caution-text); --decision-edge:var(--status-caution-dot); --decision-tint:var(--status-caution-bg); }
+/* Partial approval: the olive `partial` tone of "Deferida Parcialmente" (UI-B54,
+   ACAD-PROGRESS-03); Devolver keeps .btn-parcial (caution). */
+.btn.btn-deferir-parcial{ --decision-ink:var(--status-partial-text); --decision-edge:var(--status-partial-dot); --decision-tint:var(--status-partial-bg); }
 .btn.btn-deferir{ --decision-ink:var(--status-positive-text); --decision-edge:var(--status-positive-dot); --decision-tint:var(--status-positive-bg); }
-.btn.btn-action-ghost:is(.btn-indeferir, .btn-parcial, .btn-deferir){
+.btn.btn-action-ghost:is(.btn-indeferir, .btn-parcial, .btn-deferir-parcial, .btn-deferir){
   border-color:var(--decision-edge);
   color:var(--decision-ink);
 }
-.btn.btn-action-ghost:is(.btn-indeferir, .btn-parcial, .btn-deferir):hover{ background:var(--decision-tint); }
-.btn.btn-action-ghost:is(.btn-indeferir, .btn-parcial, .btn-deferir)[aria-pressed="true"]{
+.btn.btn-action-ghost:is(.btn-indeferir, .btn-parcial, .btn-deferir-parcial, .btn-deferir):hover{ background:var(--decision-tint); }
+.btn.btn-action-ghost:is(.btn-indeferir, .btn-parcial, .btn-deferir-parcial, .btn-deferir)[aria-pressed="true"]{
   background:var(--decision-ink);
   border-color:var(--decision-ink);
   color:var(--text-on-brand);

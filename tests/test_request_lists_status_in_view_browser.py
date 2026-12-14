@@ -111,8 +111,9 @@ def test_the_administrator_sees_every_status_at_every_width(workspace):
                 geo = _geometry(session, ADMIN_LIST, frac)
                 assert "Deferida Parcialmente" in geo["labels"] and geo["icons"] == 2, geo
                 _assert_in_view(geo, width=width, frac=frac)
-                if width == 1920:
-                    # The list fits: nothing is pinned, the cells are where they were.
+                if width in (1920, 1440):
+                    # The list fits (from 1440 since ACAD-PROGRESS-03 A3): nothing
+                    # is pinned, the cells are where they were.
                     assert geo["list"] == geo["box"], geo
                     continue
                 assert geo["list"] > geo["box"], (width, geo)

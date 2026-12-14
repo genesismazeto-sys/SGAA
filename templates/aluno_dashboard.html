@@ -291,7 +291,8 @@
   
   {#- Total over the axes the student's Matrix offers only
       (app.student_hour_progress): NA when it offers neither, a neutral
-      state when no Matrix is assigned. -#}
+      state when no Matrix is assigned or the Matrix is inconsistent (a
+      requirement on an axis it offers no activity of). -#}
   {% set t = progresso_total %}
   <div class="dashboard-total-progress">
     <div class="progress-meta">
@@ -303,6 +304,8 @@
           {{ t.horas_fmt }} h (sem carga horária obrigatória)
         {%- elif t.estado == 'nao_aplicavel' -%}
           NA
+        {%- elif t.estado == 'inconsistente' -%}
+          Matriz inconsistente
         {%- else -%}
           Matriz não definida
         {%- endif -%}
@@ -323,7 +326,8 @@
 {# === NOVO CABEÇALHO KPI (atualizado): 1) Acadêmicas 2) Pendentes Acadêmicas 3) Extensão 4) Pendentes Extensão === #}
 {#- One axis hour card (app.student_hour_progress): progress only for an axis
     the student's Matrix offers; "NA" for one it does not; a neutral state
-    when no Matrix is assigned. A zero target never reads as 100%. -#}
+    when no Matrix is assigned or the Matrix is inconsistent for the axis
+    (unknown, never NA). A zero target never reads as 100%. -#}
 {% macro horas_eixo(p, rotulo_barra) -%}
   {% if p.estado == 'aplicavel' and p.tem_meta %}
     <div class="kpi-value">{{ p.horas_fmt }}/{{ p.meta_fmt }} h</div>
@@ -337,6 +341,9 @@
   {% elif p.estado == 'nao_aplicavel' %}
     <div class="kpi-value is-unavailable">NA</div>
     <div class="kpi-sub">Não se aplica</div>
+  {% elif p.estado == 'inconsistente' %}
+    <div class="kpi-value is-unavailable">-</div>
+    <div class="kpi-sub">Matriz inconsistente</div>
   {% else %}
     <div class="kpi-value is-unavailable">-</div>
     <div class="kpi-sub">Matriz não definida</div>

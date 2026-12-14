@@ -496,7 +496,10 @@
             <div class="dashboard-turma-progress-list">
               <div class="dashboard-turma-progress-item">
                 <div class="dashboard-turma-progress-head">
-                  {% if turma.aac_applicable %}
+                  {% if turma.aac_unknown %}
+                  <span class="dashboard-turma-progress-label">AAC</span>
+                  <span title="Sem progresso: matriz não definida ou inconsistente">—</span>
+                  {% elif turma.aac_applicable %}
                   <span class="dashboard-turma-progress-label">AAC <small>{{ turma.aac_hours_fmt }}h</small></span>
                   <span>{{ turma.aac_pct if turma.aac_pct is not none else '-' }}{% if turma.aac_pct is not none %}%{% endif %}</span>
                   {% else %}
@@ -504,7 +507,7 @@
                   <span>N/A</span>
                   {% endif %}
                 </div>
-                {% if turma.aac_applicable %}
+                {% if turma.aac_applicable and not turma.aac_unknown %}
                 <div class="progress" aria-label="Progresso AAC da turma {{ turma.label }}" data-pct="{{ turma.aac_pct if turma.aac_pct is not none else '' }}">
                   <div class="progress-bar"></div>
                 </div>
@@ -514,7 +517,10 @@
               </div>
               <div class="dashboard-turma-progress-item">
                 <div class="dashboard-turma-progress-head">
-                  {% if turma.aeu_applicable %}
+                  {% if turma.aeu_unknown %}
+                  <span class="dashboard-turma-progress-label">AEU</span>
+                  <span title="Sem progresso: matriz não definida ou inconsistente">—</span>
+                  {% elif turma.aeu_applicable %}
                   <span class="dashboard-turma-progress-label">AEU <small>{{ turma.aeu_hours_fmt }}h</small></span>
                   <span>{{ turma.aeu_pct if turma.aeu_pct is not none else '-' }}{% if turma.aeu_pct is not none %}%{% endif %}</span>
                   {% else %}
@@ -522,7 +528,7 @@
                   <span>N/A</span>
                   {% endif %}
                 </div>
-                {% if turma.aeu_applicable %}
+                {% if turma.aeu_applicable and not turma.aeu_unknown %}
                 <div class="progress" aria-label="Progresso AEU da turma {{ turma.label }}" data-pct="{{ turma.aeu_pct if turma.aeu_pct is not none else '' }}">
                   <div class="progress-bar"></div>
                 </div>
@@ -532,7 +538,10 @@
               </div>
               <div class="dashboard-turma-progress-item">
                 <div class="dashboard-turma-progress-head">
-                  {% if turma.total_applicable %}
+                  {% if turma.total_unknown %}
+                  <span class="dashboard-turma-progress-label">Total</span>
+                  <span title="Sem progresso: matriz não definida ou inconsistente">—</span>
+                  {% elif turma.total_applicable %}
                   <span class="dashboard-turma-progress-label">Total <small>{{ turma.ch_total_fmt }}h</small></span>
                   <span>{{ turma.total_pct if turma.total_pct is not none else '-' }}{% if turma.total_pct is not none %}%{% endif %}</span>
                   {% else %}
@@ -540,7 +549,7 @@
                   <span>N/A</span>
                   {% endif %}
                 </div>
-                {% if turma.total_applicable %}
+                {% if turma.total_applicable and not turma.total_unknown %}
                 <div class="progress" aria-label="Progresso total da turma {{ turma.label }}" data-pct="{{ turma.total_pct if turma.total_pct is not none else '' }}">
                   <div class="progress-bar"></div>
                 </div>

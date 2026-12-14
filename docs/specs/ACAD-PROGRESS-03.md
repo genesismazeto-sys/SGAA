@@ -117,6 +117,40 @@ None beyond the operating model.
 
 ## 15. Deferred / known non-blockers
 
+- D1 (pre-existing, not this phase) — `test_ui_corrections_batch4.py::test_subtitle_uses_the_free_width_
+  and_wraps_only_when_it_must[1440]`: the `/aluno/progresso` subtitle wraps to two lines at 1440 px. It
+  fails identically at HEAD `3be06fd` and at the PROD code `4d51b0b`; no file of this phase touches that
+  page. Left for the owner (not changed: touch only what was asked).
+
 ## 16. Amendments
+
+- A1 (non-material, R2 review) — The student edit's refusal of hours now reads "Informe um valor
+  válido para horas solicitadas.", the student create's message, instead of the generic "Falha ao
+  atualizar requisição." it gave NaN / inf: one message for one refusal on the student's two forms
+  (§1 item 1, "consistently"). Status 422 unchanged. A submitted whitespace-only value is now refused
+  the same way (it was silently ignored); an omitted or empty field still keeps the stored hours.
+- A2 (non-material, R2 review) — The import reads hours with the same parser: a negative or boolean
+  cell is now unreadable (0 h with the warning, as any unreadable cell) instead of being passed to the
+  database's `horas_solicitadas >= 0` check.
+- A3 (non-material: guards the declared change falsifies) — UI-B53's column guards pinned the old
+  minimums (Aluno 160, Atividade and Nome da atividade 200 px; list 1160 px). Fitting 1440 px leaves
+  794 px for the ten tracks beside Status, so Nome da atividade cannot keep 200 px with balanced
+  floors (Atividade and Nome share 254 px once the other eight are at theirs); the guards now
+  state the new minimums (128 / 124 / 124; list 926 px) and the browser guard also asserts no
+  sideways scroll at 1440 px. Maximums unchanged. The status-in-view browser guard
+  (`tests/test_request_lists_status_in_view_browser.py`) asserted the admin list still scrolls at
+  1440 px; it now expects the list to fit there as at 1920 (pinning still proven at 1024 px and below).
+- A4 (non-material: placement) — The admin dashboard reads each class Matrix's offered axes
+  (`read_matrix_hour_progress`): one catalogue query per class, bounded by the classes, not the
+  students.
+- A5 (non-material, targeted R2 re-review) — §3's "Maximums are unchanged, so wider screens are
+  unchanged" is approximate: below the sum of the maximums (about 1788 px of content) the spare width
+  is shared from the new minimums, so at 1920 px Aluno gains and Atividade / Nome lose roughly 14-27 px.
+  No track exceeds its unchanged maximum; the accepted layout's columns and order are unchanged.
+- A6 (non-material: stale guard in the targeted set) — `test_label_sits_above_its_value_like_turma`
+  read `.turma-meta-block` from `admin_detalhes_turma.html`; UI-B56 (`3891dde`, accepted) moved that
+  rule unchanged (`gap:5px`) into `static/css/components/turma-meta-strip.css`, which the page links.
+  The guard now reads the component and asserts the link. Passes at PROD `4d51b0b`, failed from
+  `3891dde`; no runtime change.
 
 ## 17. Closure

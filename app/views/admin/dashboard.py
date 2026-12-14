@@ -37,7 +37,13 @@ from app.db import (
 )
 from app.db_maintenance import ensure_requisicao_alert_receipts_table
 from app.matrix_scope import get_effective_matriz_for_turma
-from app.student_hour_progress import AXIS_AAC, AXIS_AEU, credited_pct
+from app.student_hour_progress import (
+    AXIS_AAC,
+    AXIS_AEU,
+    UNKNOWN_STATES,
+    credited_pct,
+    read_matrix_hour_progress,
+)
 from app.versioning.request_history import list_approved_request_history
 from app.requisition_policy import _parse_optional_processing_datetime
 from app.requisitions import (
@@ -321,6 +327,12 @@ def _build_admin_dashboard_turma_cards(conn):
             else None
         )
         total_applicable = meta_total_por_aluno is not None and meta_total_por_aluno > 0
+        # Unknown is not NA (ACAD-PROGRESS-03): a class without a Matrix, or
+        # whose Matrix requires an axis it offers no activity of, reads "—".
+        matrix_states = read_matrix_hour_progress(conn, matriz)
+        aac_unknown = matrix_states.aac.state in UNKNOWN_STATES
+        aeu_unknown = matrix_states.aeu.state in UNKNOWN_STATES
+        total_unknown = matrix_states.total.state in UNKNOWN_STATES
         students = [attainment_by_aluno[s] for s in student_ids_by_turma.get(turma_id, [])]
         aac_credited, aac_required = summed_attainment(students, (AXIS_AAC,))
         aeu_credited, aeu_required = summed_attainment(students, (AXIS_AEU,))
@@ -385,9 +397,12 @@ def _build_admin_dashboard_turma_cards(conn):
                 "ch_total_fmt": _format_dashboard_hours(ch_total),
                 "aac_applicable": aac_applicable,
                 "aeu_applicable": aeu_applicable,
+                "aac_unknown": aac_unknown,
+                "aeu_unknown": aeu_unknown,
                 "aac_pct": aac_pct,
                 "aeu_pct": aeu_pct,
                 "total_applicable": total_applicable,
+                "total_unknown": total_unknown,
                 "total_pct": total_pct,
                 "attainment_buckets": attainment_buckets,
                 "attainment_avg_pct_label": (

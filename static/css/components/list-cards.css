@@ -374,17 +374,22 @@
    (Moved from inline <style> in admin_requisicoes.html)
    ============================================================= */
 .imp-req{ --imp-status-col-chars:21; } /* "Deferida Parcialmente" */
-.imp-req{ --imp-list-min-width:calc(1160px + var(--imp-status-col)); }
+/* The minimums fit the 1440 px desktop (ACAD-PROGRESS-03): its 1106 px
+   content area = the ten tracks below (788 px) + Status (~174 px) + ten 12 px
+   gaps, the row's padding and border (138 px). The maximums are unchanged
+   (a wider screen shares its spare width a few pixels differently); a
+   narrower screen scrolls, Status pinned, as before. */
+.imp-req{ --imp-list-min-width:calc(926px + var(--imp-status-col)); }
 .imp-req { --imp-cols:
   minmax(40px, 48px)   /* ID */
   minmax(88px, 96px)   /* Solicitado em */
   minmax(96px, 104px)  /* Processado em */
-  minmax(160px, 240px) /* Aluno (UI-B53: narrower) */
-  minmax(120px, 160px) /* Turma */
+  minmax(128px, 240px) /* Aluno (UI-B53: narrower) */
+  minmax(64px, 160px)  /* Turma */
   minmax(40px, 48px)   /* Tipo (UI-B53: compact, AAC / AEU) */
-  minmax(72px, 72px)   /* Grupo */
-  minmax(200px, 340px) /* Atividade (UI-B53: narrower) */
-  minmax(200px, 340px) /* Nome da atividade (UI-B53: the request's nome_evento) */
+  minmax(56px, 72px)   /* Grupo */
+  minmax(124px, 340px) /* Atividade (UI-B53: narrower) */
+  minmax(124px, 340px) /* Nome da atividade (UI-B53: the request's nome_evento) */
   minmax(28px, 28px)   /* E-mail (sem rótulo) */
   var(--imp-status-col) /* Status (shared contract, below) */
 };

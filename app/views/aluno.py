@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime
 import io
 import json
-import math
 import os
 import re
 from typing import Any
@@ -154,6 +153,7 @@ from app.versioning import (
     RequisicaoSnapshotError,
 )
 from app.versioning.snapshots import read_requisicao_snapshot_for_processing
+from app.request_hours import requested_hours
 from app.request_limit_assessment import (
     CONFIRMATION_FIELD,
     assess_request_hours,
@@ -493,7 +493,9 @@ def aluno_dashboard():
         if req["status"] in ("Deferida", "Deferida Parcialmente") and req["tipo_atividade"] == "Extensão Universitária"
     )
     # An axis the effective Matrix does not offer reads "NA" and stays out of
-    # the total; no Matrix at all is "undefined" (app.student_hour_progress).
+    # the total; no Matrix at all is "undefined", and a requirement on an axis
+    # the Matrix offers no activity of is "inconsistent" -- both unknown
+    # (app.student_hour_progress).
     progresso_horas = read_student_hour_progress(
         conn,
         aluno_info["id"],
@@ -1544,13 +1546,8 @@ def aluno_limites_requisicao():
         ).fetchone()
         if stored is None:
             return jsonify({"ok": False}), 404
-    try:
-        horas = float(payload.get("horas_solicitadas"))
-    except (TypeError, ValueError):
-        horas = None
-    if horas is not None and not math.isfinite(horas):
-        horas = None
-    if versao_id is None or horas is None or horas < 0 or not _is_activity_allowed_for_usuario(
+    horas = requested_hours(payload.get("horas_solicitadas"))
+    if versao_id is None or horas is None or not _is_activity_allowed_for_usuario(
         conn, usuario_id, versao_id,
         current_activity_id=stored["atividade_versao_id"] if stored is not None else None,
     ):
@@ -1609,8 +1606,18 @@ def aluno_nova_requisicao():
         versao_id = int(versao_id_raw) if versao_id_raw.isdigit() else None
         nome_evento = request.form.get("nome_evento")
         data_evento = request.form["data_evento"]
-        horas_solicitadas = float(request.form["horas_solicitadas"])
+        horas_solicitadas = requested_hours(request.form.get("horas_solicitadas"))
         observacao = request.form.get("observacao")
+        if horas_solicitadas is None:
+            flash("Informe um valor válido para horas solicitadas.", "error")
+            return render_template(
+                "aluno_nova_requisicao.html",
+                atividades=atividades,
+                tipo_atual=tipo_inicial,
+                init=_submitted_request_init(request.form),
+                comprovantes_operation_id=new_comprovante_operation_id(),
+                comprovantes_submission_id=documents.issue_submission(session, usuario_id),
+            ), 422
         # The activity is the type authority. A submitted Tipo that contradicts
         # it (a crafted cross-type POST) is refused like a missing activity.
         tipo_enviado = (request.form.get("tipo_atividade") or "").strip()
@@ -2070,14 +2077,14 @@ def _save_student_request_edit(conn, *, req_id: int, aluno_id: int, return_days:
         )
 
     horas_raw = request.form.get("horas_solicitadas")
-    try:
-        horas_solicitadas = float(horas_raw) if horas_raw not in (None, "") else None
-    except ValueError:
-        horas_solicitadas = None
-    if horas_solicitadas is not None and not math.isfinite(horas_solicitadas):
-        # NaN / inf would pass every limit comparison and be stored as hours.
-        flash("Falha ao atualizar requisição.", "error")
-        return form_again(status=422)
+    # An omitted (or empty) field keeps the stored hours; a submitted value
+    # must be a finite number >= 0 (app.request_hours).
+    horas_solicitadas = None
+    if horas_raw not in (None, ""):
+        horas_solicitadas = requested_hours(horas_raw)
+        if horas_solicitadas is None:
+            flash("Informe um valor válido para horas solicitadas.", "error")
+            return form_again(status=422)
     # UI-C09 (student sibling): an omitted `observacao` keeps the stored
     # one; only a submitted field is written (submitted empty clears it).
     edit = StudentRequestEdit(

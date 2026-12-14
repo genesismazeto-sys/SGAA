@@ -66,10 +66,11 @@ def test_the_grid_narrows_aluno_and_atividade_and_compacts_tipo():
     tracks = _tracks()
     assert len(tracks) == 11
     by_name = {re.search(r"/\*\s*([^(*]+?)\s*(?:\(|\*/)", t).group(1): t for t in tracks}
-    assert by_name["Aluno"].startswith("minmax(160px, 240px)")
+    # Minimums lowered so the list fits 1440 px (ACAD-PROGRESS-03); maximums as UI-B53.
+    assert by_name["Aluno"].startswith("minmax(128px, 240px)")
     assert by_name["Tipo"].startswith("minmax(40px, 48px)")
-    assert by_name["Atividade"].startswith("minmax(200px, 340px)")
-    assert by_name["Nome da atividade"].startswith("minmax(200px, 340px)")
+    assert by_name["Atividade"].startswith("minmax(124px, 340px)")
+    assert by_name["Nome da atividade"].startswith("minmax(124px, 340px)")
     order = [re.search(r"/\*\s*([^(*]+?)\s*(?:\(|\*/)", t).group(1) for t in tracks]
     assert order.index("Nome da atividade") == order.index("Atividade") + 1
 
@@ -90,6 +91,8 @@ GEOMETRY = r"""
     // The DS tooltip (static/js/ui-tooltips.js) takes a native title over as
     // data-ui-tooltip; the cell's own text stays whole for assistive tech.
     title: span.title || span.dataset.uiTooltip || '', text: span.textContent,
+    sideways: (s => s.scrollWidth - s.clientWidth)(row.closest('.impressoes-cards-scroll')),
+    pageSideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   };
 })()
 """
@@ -112,7 +115,10 @@ def test_the_name_is_one_line_with_an_ellipsis_in_a_real_browser(workspace):
             assert geo["clipped"] and geo["title"] == LONG_NAME == geo["text"], geo
             assert geo["spanHeight"] <= 20, geo
             assert geo["headLefts"] == geo["cellLefts"], geo  # header and row share the grid
-            assert 200 <= geo["widths"][8] <= 340, geo
-            assert 160 <= geo["widths"][3] <= 240 and 40 <= geo["widths"][5] <= 48, geo
+            assert 124 <= geo["widths"][8] <= 340, geo
+            assert 128 <= geo["widths"][3] <= 240 and 40 <= geo["widths"][5] <= 48, geo
+            assert geo["pageSideways"] <= 0, geo
+            if width == 1440:  # ACAD-PROGRESS-03: every column in view, nothing to scroll
+                assert geo["sideways"] <= 0, geo
     finally:
         session.close()
