@@ -259,8 +259,8 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   was unplugged at 20:51 (0x8007042B; the wrapper outlived its generation by ~39 min, cause not
   determined); the owner ran the task on demand (seq 315, 0x0). Authenticated smoke pending. Record:
   `D:\SGAA_CUTOVER\gf1_4d51b0b\`.
-- ACAD-PROGRESS-01 (`docs/specs/ACAD-PROGRESS-01.md`, R2, CLOSED 2026-12-14; development branch,
-  NOT deployed, PROD HOLD): UI-B54 olive partial-grant tone and Retificada (`caa3723`); UI-B53
+- ACAD-PROGRESS-01 (`docs/specs/ACAD-PROGRESS-01.md`, R2, CLOSED 2026-12-14; LIVE via GF1-7
+  2026-12-14): UI-B54 olive partial-grant tone and Retificada (`caa3723`); UI-B53
   Requisições "Nome da atividade" column (`f91c4c0`); UI-B52 effective attainment and UI-B55 Turma
   Pendências / Finalizados / completion filters (`4f2d81b`); UI-B56 Ver Aluno academic overview
   (`3891dde`); UI-B51 over-limit submissions and approvals after an explicit confirmation, stale
@@ -268,13 +268,13 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
   review FAIL -> repaired -> PASS; E-PG2 / E-PG1 on PostgreSQL 15). No schema change. Owner functional
   and visual acceptance of UI-B51…B56 PASS 2026-12-14; local review instance `D:\SGAA_tmp\acad01` (`serve.py 5201`).
   Findings left for the owner are listed in the SPEC's §17.
-- ACAD-PROGRESS-02 (`docs/specs/ACAD-PROGRESS-02.md`, R1, CLOSED 2026-12-14; development branch,
-  NOT deployed): owner follow-up decision correcting UI-B52 -- every approved hour counts (activity
+- ACAD-PROGRESS-02 (`docs/specs/ACAD-PROGRESS-02.md`, R1, CLOSED 2026-12-14; LIVE via GF1-7
+  2026-12-14): owner follow-up decision correcting UI-B52 -- every approved hour counts (activity
   limits are confirmation thresholds only), each student credited up to the AAC / AEU requirement, no
   compensation between students or axes, one arithmetic on the student and admin dashboards, Detalhes
   da turma and Ver Aluno (`c0596ff`). Owner functional and visual acceptance PASS 2026-12-14.
-- ACAD-PROGRESS-03 (`docs/specs/ACAD-PROGRESS-03.md`, R2, CLOSED 2026-12-14; development branch,
-  NOT deployed, PROD HOLD): pre-release corrections (`0c8e2cc`) -- one hours parser refusing
+- ACAD-PROGRESS-03 (`docs/specs/ACAD-PROGRESS-03.md`, R2, CLOSED 2026-12-14; LIVE via GF1-7
+  2026-12-14): pre-release corrections (`0c8e2cc`) -- one hours parser refusing
   non-finite values on every submission, edit and approval path; batched Matrix resolution on the
   dashboards; NA / unknown / inconsistent kept apart; Admin Requisições fits 1440 px; "Total AEU";
   olive partial-approval button. R2 FAIL (2 material) -> repaired -> targeted R2 re-review PASS.
@@ -303,16 +303,19 @@ non-blocking findings of closed fronts (each SPEC imports those in its scope).
 - Web runtime: Vercel Hobby project `sgaa` (`https://sgaa.vercel.app`), Supabase Free PROD
   `sgaa-prod` (`uckadhcwfknklmdktuyi`) holding the migrated data, canonical storage bucket and the
   Google Drive mirror (proven at C11). Every PROD action follows the runbook and the ledger.
-- Code in production: `4d51b0b537919b2a4594421de093e7c00f65f521`, deployment
-  `dpl_7wLu8yGe5r6TYeSfvp7rApDD4Hjq` (served code identity
-  `710811dee359d51ba7e015be2062cdaca3202540e574b0a702de22379a233c54`, verified at the public
-  address), schema v20, published by GF1-6 on 2026-12-08 (promotion 20:55:26Z).
-  Previous deployment: `1119770` / `dpl_88HNizUF7oD2frjvjXJdVjHZUyvi` (code `88cd6e93…`),
+- Code in production: `c73f442bdcf8d3f8903d1b23adcf42e6ad680a82`, deployment
+  `dpl_DcDQq12DRxDR9eCCjLi5wQU6rjw8` (served code identity
+  `c43a35c5e02beb885a17a9b5813680604bc051ca384c3e9ed3487d837a6d6c01`, verified at the public
+  address), schema v20, published by GF1-7 on 2026-12-14 (promotion 23:43:06Z; owner reference
+  `owner-gf1-acad-progress-2026-12-14`): ACAD-PROGRESS-01/02/03 and the Ver Aluno requests table.
+  Code only, no migration; `app/db.py` was pinned to its reviewed blob in the runner by owner approval.
+  Smoke PASS; record `D:\SGAA_CUTOVER\gf1_c73f442\`.
+  Previous deployment: `4d51b0b` / `dpl_7wLu8yGe5r6TYeSfvp7rApDD4Hjq` (code `710811de…`),
   superseded; after C13 it is never re-promoted (forward fix only). The Vercel project has no Git
   connection: pushes deploy nothing; every deployment is `tools/deploy_audit.py deploy` under a GF1.
-- Cutover ledger (outside the repository): at the close of GF1-6 (2026-12-08T20:55:37Z) it was
-  verified at C13, 322 entries, chain OK, head
-  `58fd8df79fdb115986243eefff5e3ceacc1070648d60fe731a00d761142e8363`, no unresolved operation and
+- Cutover ledger (outside the repository): at the close of GF1-7 (2026-12-14T23:43:20Z) it was
+  verified at C13, 335 entries (GF1-7 seq 329-335), chain OK, head
+  `f6ec3ff5a361307685dc28195d95d2e3868e8d3baf91311fdd051bd5820c95b7`, no unresolved operation and
   no write barrier; cadence exception not breached, clean since 2026-12-01T13:01:14Z (C14
   qualifying window intact). Each later daily generation appends an entry, so the current head is
   `cutover_ledger status`, not this line.
