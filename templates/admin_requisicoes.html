@@ -878,6 +878,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
       {'text': user_message('Tipo'), 'class': 'left'},
       {'text': user_message('Grupo'), 'class': 'center'},
       {'text': user_message('Atividade'), 'class': 'left'},
+      {'text': user_message('Nome da atividade'), 'class': 'left'},
       {'text': '', 'class': 'center req-email-cell'},
       {'text': user_message('Status'), 'class': 'status-col'}
     ]) }}
@@ -952,6 +953,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
             <span class="req-atividade-name">{{ r.atividade_nome or '-' }}</span>
           </div>
         {% endset %}
+        {#- UI-B53: the request's own name (nome_evento), one line; the whole
+            text stays available as the cell's title and accessible name. -#}
+        {% set nome_evento_cell %}
+          {%- if r.nome_evento -%}
+          <span class="req-atividade-name req-nome-evento" title="{{ r.nome_evento }}">{{ r.nome_evento }}</span>
+          {%- endif -%}
+        {% endset %}
         {# Icon present == this request's CURRENT decision still awaits e-mail.
            It lives in its own reserved column between Atividade and Status, so
            the request-number cell shows only the number. #}
@@ -983,6 +991,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
           {'class': 'left ellipsis', 'content': tipo_atividade_label},
           {'class': 'center ellipsis', 'content': ( ( ( (r.grupo or '')|string ).split(' - ')[0]|trim ) or '-' ) },
           {'class': 'left', 'content': activity_cell, 'class': 'left'},
+          {'class': 'left req-nome-evento-cell', 'content': nome_evento_cell},
           {'class': 'center req-email-cell', 'content': email_cell},
           status_cell
         ], attrs={

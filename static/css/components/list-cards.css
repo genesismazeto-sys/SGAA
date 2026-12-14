@@ -374,16 +374,17 @@
    (Moved from inline <style> in admin_requisicoes.html)
    ============================================================= */
 .imp-req{ --imp-status-col-chars:21; } /* "Deferida Parcialmente" */
-.imp-req{ --imp-list-min-width:calc(1092px + var(--imp-status-col)); }
+.imp-req{ --imp-list-min-width:calc(1160px + var(--imp-status-col)); }
 .imp-req { --imp-cols:
   minmax(40px, 48px)   /* ID */
   minmax(88px, 96px)   /* Solicitado em */
   minmax(96px, 104px)  /* Processado em */
-  minmax(200px, 300px) /* Aluno */
+  minmax(160px, 240px) /* Aluno (UI-B53: narrower) */
   minmax(120px, 160px) /* Turma */
-  minmax(52px, 68px)   /* Tipo */
+  minmax(40px, 48px)   /* Tipo (UI-B53: compact, AAC / AEU) */
   minmax(72px, 72px)   /* Grupo */
-  minmax(280px, 460px) /* Atividade */
+  minmax(200px, 340px) /* Atividade (UI-B53: narrower) */
+  minmax(200px, 340px) /* Nome da atividade (UI-B53: the request's nome_evento) */
   minmax(28px, 28px)   /* E-mail (sem rótulo) */
   var(--imp-status-col) /* Status (shared contract, below) */
 };

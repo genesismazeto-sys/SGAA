@@ -316,6 +316,12 @@ CATALOG_LEDGER: tuple[tuple[str, int], ...] = (
         "existing texts. 1 addition, 0 retirements",
         1,
     ),
+    (
+        "UI-B53 the Requisições column 'Nome da atividade' "
+        "(msg_7b2de7f456a16f99), the request's own name. 1 addition, "
+        "0 retirements",
+        1,
+    ),
 )
 
 # Everything before the UT-MX3 term is MX3's exact parent state. Anchored on
@@ -366,9 +372,10 @@ PARENT_CATALOG_KEYS_SHA256 = (
 # uncertain-restore warning, to 589; RECT1 (three additions, one retirement),
 # to 591; RECL1 (two additions, one retirement), to 592; UXA1 (two additions),
 # to 594; TPL1 (four additions), to 598; UI-B40 (one retirement), to 597;
-# UI-B47 (eight additions), to 605; UI-B49 (one addition), to 606.
+# UI-B47 (eight additions), to 605; UI-B49 (one addition), to 606; UI-B53 (one
+# addition), to 607.
 CANONICAL_CATALOG_KEYS_SHA256 = (
-    "710bc8b2fe9ec874d7f4b3fa4b50902452eb890af5914ce14029e6d797c6bdce"
+    "b7c32b17d5fbffd21526f18dfa853137e392c00d359797dc73eb27e69a1636ab"
 )
 
 # Named post-MX3 key sets.  Suites that reconstruct UT-MX3's parent state have
@@ -1319,3 +1326,17 @@ def assert_csrf_owner_partitions_reconstruct_canonical(rows, *, context: str = "
         "the named owner ledger must sum to the canonical row count"
     )
     return partitions
+
+
+# UI-B53 the Requisições column 'Nome da atividade' (net +1).  Purely additive: removing these keys reproduces
+# the previous canonical digest.
+UIB53_REQUEST_NAME_COLUMN_KEYS = frozenset(
+    {
+        "msg_7b2de7f456a16f99",  # Nome da atividade
+    }
+)
+
+
+def catalog_keys_before_request_name_column(keys) -> set[str]:
+    """Undo the UI-B53 term: drop its 1 key(s) (it retired none)."""
+    return set(keys) - set(UIB53_REQUEST_NAME_COLUMN_KEYS)
