@@ -46,6 +46,8 @@ static/css/
                           Loaded globally.
     inline-progress.css ← the compact meter behind a number in a table cell
                           (.inline-progress), §2.10. Linked by the page.
+    turma-meta-strip.css ← the labelled-value strip under a detail header
+                          (Detalhes da turma, Ver Aluno), §2.11. Linked by the page.
 
 templates/components/
   design_system_css.html  ← THE load-order contract. One owner, one list.
@@ -823,6 +825,24 @@ and Total AE of Detalhes da turma.
   meters (`.progress`, the dashboards) are not migrated to it.
 
 Enforced by `tests/test_turma_hour_indicators_browser.py`.
+
+The meter fills with the effective hours (UI-B52,
+`app.academic_attainment`: approved hours within each activity's limits) and
+"met" follows them; the number stays the approved hours, and the label says
+how many count when a limit cuts them.
+
+### 2.11 Turma meta strip (ACAD-PROGRESS-01)
+
+The row of labelled values under a detail header -- Detalhes da turma and
+Ver Aluno -- is `components/turma-meta-strip.css`
+(`.turma-header-strip > .turma-meta-cards > .turma-meta-block` with
+`.turma-meta-label`, `.turma-meta-card .meta-value` and an optional
+`.turma-meta-note`). A page sets only its own column tracks
+(`.turma-meta-cards { grid-template-columns }`, bare class so the strip's
+narrow rule outranks it). Below 760 px of strip width (phone, tablet beside
+the sidebar) the values go three per row, label over value. Enforced by the
+header-geometry tests of `tests/test_academic_attainment_ui_b52_b55.py` and
+`tests/test_student_overview_ui_b56.py`.
 
 ---
 

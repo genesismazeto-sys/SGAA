@@ -134,8 +134,11 @@ def test_ver_aluno_uses_the_shared_header_and_has_no_footer(env):
     assert "Voltar" not in content
     assert 'class="form-actions' not in content
     assert 'type="submit"' not in content and "Salvar" not in content
-    # Read-only behaviour unchanged (UI-B DS-7 read-only, not disabled).
-    assert len(re.findall(r'readonly aria-readonly="true"', content)) >= 3
+    # UI-B56: Ver Aluno is an academic overview, no longer the read-only
+    # Editar form -- nothing on it is an input.
+    assert "<input" not in content and "<form" not in content
+    assert 'class="turma-meta-label">Matriz</span>' in content
+    assert 'class="cfg-section-label">Requisições</span>' in content
     assert '<h1 class="main-title">' not in html
 
 

@@ -56,6 +56,7 @@ from app.student_hour_progress import (
     axis_indicator,
 )
 from app.student_import import StudentImportError, parse_student_import
+from app.student_overview import read_student_overview
 from app.student_matrix import (
     StudentMatrixError,
     list_assignable_matrices_for_student,
@@ -935,7 +936,13 @@ def admin_editar_aluno(usuario_id, *, force_readonly=False):
 
 @admin_required
 def admin_visualizar_aluno(usuario_id):
-    return admin_editar_aluno.__wrapped__(usuario_id, force_readonly=True)
+    # UI-B56: an academic overview (app.student_overview), not the Editar form
+    # read-only. URL, endpoint and RBAC (alunos:view) are unchanged.
+    overview = read_student_overview(get_db_connection(), usuario_id)
+    if overview is None:
+        flash("Aluno não encontrado.", "error")
+        return redirect(url_for("admin_alunos"))
+    return render_template("admin_aluno_overview.html", overview=overview)
 
 
 @admin_required

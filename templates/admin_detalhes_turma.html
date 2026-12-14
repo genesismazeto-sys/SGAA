@@ -26,72 +26,20 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/list-cards.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/actions-float.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/components/inline-progress.css', v=static_asset_version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/turma-meta-strip.css', v=static_asset_version) }}">
   <style>
     /* Toolbar: override list-cards.css chips (scoped) */
     #turma-detalhes-toolbar .input-chip{ background:transparent; border-right:none; }
     #turma-detalhes-toolbar .filters .lucide{ width:16px; height:16px; color:var(--text-tertiary); }
 
-    .turma-header-strip{
-      display:block;
-      margin-bottom:18px;
-      container:turma-meta / inline-size;
-    }
+    /* The Turma meta strip (components/turma-meta-strip.css): this page's tracks. */
     .turma-meta-cards{
-      display:grid;
       grid-template-columns:minmax(0,2fr) minmax(0,1.75fr) minmax(40px,.42fr) minmax(0,1.35fr) minmax(58px,.55fr) minmax(72px,.62fr) minmax(84px,.8fr) minmax(84px,.8fr) minmax(68px,.62fr);
-      align-items:start;
-      column-gap:16px;
-      row-gap:0;
-      width:100%;
-      min-width:0;
     }
-    .turma-meta-block{
-      display:flex;
-      flex-direction:column;
-      gap:5px;
-      min-width:0;
-    }
-    .turma-meta-label{
-      padding:0 2px;
-      font-size:11px;
-      color:var(--text-secondary);
-      line-height:1;
-      white-space:nowrap;
-    }
-    .turma-meta-card{
-      display:flex;
-      align-items:center;
-      justify-content:flex-start;
-      min-width:0;
-      min-height:0;
-      padding:0;
-      border:0;
-      border-radius:0;
-      background:transparent;
-      box-shadow:none;
-      overflow:visible;
-    }
-    .turma-meta-card .meta-value{
-      display:block;
-      min-width:0;
-      max-width:100%;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      font-size:clamp(13px, 1vw, 17px);
-      color:var(--text-primary);
-      font-weight:600;
-      line-height:1.1;
-      white-space:nowrap;
-    }
-    .turma-meta-card .badge{ width:max-content; }
-    /* UI-B55: active students whose requirement is unknown, kept apart from
-       Finalizados (never counted as complete nor as pending). */
-    .turma-meta-note{
-      padding:0 2px;
-      font-size:11px;
-      line-height:1;
-      color:var(--text-tertiary);
-      white-space:nowrap;
+    @media (max-width: 1360px){
+      .turma-meta-cards{
+        grid-template-columns:minmax(0,1.8fr) minmax(0,1.45fr) minmax(36px,.36fr) minmax(0,1.1fr) minmax(52px,.5fr) minmax(66px,.56fr) minmax(76px,.7fr) minmax(76px,.7fr) minmax(60px,.56fr);
+      }
     }
     .turma-select-shell{
       position:relative;
@@ -122,27 +70,6 @@
       transform:translateY(-50%);
       color:var(--text-secondary);
       pointer-events:none;
-    }
-    @media (max-width: 1360px){
-      .turma-meta-cards{
-        grid-template-columns:minmax(0,1.8fr) minmax(0,1.45fr) minmax(36px,.36fr) minmax(0,1.1fr) minmax(52px,.5fr) minmax(66px,.56fr) minmax(76px,.7fr) minmax(76px,.7fr) minmax(60px,.56fr);
-        column-gap:12px;
-      }
-      .turma-meta-card .meta-value{ font-size:clamp(12px, .92vw, 15px); }
-      .turma-meta-label{ font-size:10px; }
-    }
-    /* A narrow strip (phone, or a tablet beside the sidebar): nine tracks
-       cannot share one row -- their fixed minimums alone exceed the width and
-       collapsed the text tracks to zero, labels overlapping. Three per row,
-       each label over its value. */
-    @container turma-meta (max-width:760px){
-      .turma-meta-cards{
-        grid-template-columns:repeat(3, minmax(0,1fr));
-        column-gap:12px;
-        row-gap:12px;
-      }
-      .turma-meta-label{ font-size:11px; }
-      .turma-meta-card .meta-value{ font-size:14px; }
     }
     .toolbar.turma-toolbar{ margin-top:0; }
     .imp-turma-detalhe{

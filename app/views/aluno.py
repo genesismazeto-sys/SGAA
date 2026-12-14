@@ -58,7 +58,6 @@ from app.versioning.request_history import (
     APPROVED_STATUSES,
     SnapshotProcessingAuthority,
     filter_historical_request_rows,
-    list_approved_request_history,
     list_exact_matrix_activity_catalogue,
     read_historical_request,
     read_request_presentation,
@@ -81,6 +80,10 @@ from app.requisition_policy import (
 from app.settings import get_return_response_days
 from app.status_presentation import DOMAIN_REQUISICAO, request_statuses_shown_as, status_label
 from app.student_hour_progress import AxisProgress, read_student_hour_progress
+from app.student_progress_breakdown import (
+    build_student_progress_breakdown,
+    format_hours_number as _format_hours_number,
+)
 from app.student_request_edit import (
     StudentEditConflict,
     StudentRequestEdit,
@@ -135,7 +138,7 @@ from app.storage import document_copies
 from app.storage import request_documents as documents
 from app.storage.contracts import StorageError
 from app.views.images import reporte_captura_url
-from app.text import human_text_contains, human_text_key, ptbr_text_sort_key
+from app.text import human_text_contains, ptbr_text_sort_key
 from app.web.filters import (
     get_date_range_query,
     get_multi_query_values,
@@ -389,33 +392,6 @@ def _grupo_key(grupo: str | None) -> str:
     return numbered.group(1) if numbered else raw
 
 
-def _extract_grupo_numero(grupo: str | None) -> int | None:
-    raw = str(grupo or "").strip()
-    if not raw:
-        return None
-    match = re.search(r"\d+", raw)
-    if not match:
-        return None
-    try:
-        return int(match.group())
-    except ValueError:
-        return None
-
-
-def _format_hours_number(value: Any) -> str:
-    try:
-        numeric = float(value or 0)
-    except (TypeError, ValueError):
-        return "0"
-    if numeric.is_integer():
-        return str(int(numeric))
-    return f"{numeric:.2f}".rstrip("0").rstrip(".").replace(".", ",")
-
-
-def _format_hours_label(value: Any) -> str:
-    return f"{_format_hours_number(value)}h"
-
-
 def _hour_goal_view(progress: AxisProgress) -> dict[str, Any]:
     """One dashboard hour card (or the total line) from its AxisProgress."""
     return {
@@ -427,218 +403,11 @@ def _hour_goal_view(progress: AxisProgress) -> dict[str, Any]:
     }
 
 
-def _format_progresso_grupo(tipo_atividade: str | None, grupo: str | None) -> str:
-    if (tipo_atividade or "").strip() != AAC_ACTIVITY_TYPE:
-        return "-"
-    grupo_numero = _extract_grupo_numero(grupo)
-    if grupo_numero is None:
-        return "-"
-    return str(grupo_numero)
-
-
-def _format_progresso_limite(row) -> str:
-    if not bool(row["tem_limitacao"]):
-        return "-"
-    labels = []
-    if row["limite_horas_semestral"] is not None:
-        labels.append(f"{_format_hours_number(row['limite_horas_semestral'])}h/sem")
-    if row["limite_horas_total"] is not None:
-        labels.append(f"{_format_hours_number(row['limite_horas_total'])}h total")
-    return "; ".join(labels) or "-"
-
-
-def _format_progresso_tempo_padrao(value: Any) -> str:
-    # The version's standard hours per event (ch_por_evento), a suggestion for
-    # a request -- never a limit. An activity without one shows a neutral dash.
-    return "-" if value is None else _format_hours_label(value)
-
-
-def _build_progress_activity(row) -> dict[str, Any]:
-    grupo_numero = _extract_grupo_numero(row["grupo"])
-    limite_total = row["limite_horas_total"]
-    limite_semestral = row["limite_horas_semestral"]
-    try:
-        limite_total_num = float(limite_total) if limite_total is not None else None
-    except (TypeError, ValueError):
-        limite_total_num = None
-    try:
-        limite_semestral_num = float(limite_semestral) if limite_semestral is not None else None
-    except (TypeError, ValueError):
-        limite_semestral_num = None
-    return {
-        "atividade_id": row["id"],
-        "nome": row["nome"],
-        "tipo_atividade": row["tipo_atividade"],
-        "grupo": _format_progresso_grupo(row["tipo_atividade"], row["grupo"]),
-        "tempo_padrao": _format_progresso_tempo_padrao(row["ch_por_evento"]),
-        "limite": _format_progresso_limite(row),
-        "tem_limitacao": bool(row["tem_limitacao"]),
-        "tipo_limitacao": row["tipo_limitacao"],
-        "limite_horas_total": limite_total_num,
-        "limite_horas_semestral": limite_semestral_num,
-        "semestres": {},
-        "semestres_fmt": {},
-        "semestres_limitados": {},
-        "total": 0.0,
-        "total_fmt": _format_hours_label(0),
-        "total_limitado": False,
-        "_tipo_ordem": 0 if row["tipo_atividade"] == AAC_ACTIVITY_TYPE else 1,
-        "_grupo_ordem": grupo_numero if grupo_numero is not None else 9999,
-        "_nome_ordem": human_text_key(row["nome"]),
-    }
-
-
 def _build_aluno_progresso_payload(conn, usuario_id: int) -> dict[str, Any] | None:
-    aluno_scope, matriz = _get_effective_matriz_for_usuario(conn, usuario_id)
+    aluno_scope = _get_aluno_scope(conn, usuario_id)
     if not aluno_scope:
         return None
-
-    aluno_id = aluno_scope["aluno_id"]
-    atividades_por_id: dict[object, dict[str, Any]] = {}
-
-    def _version_progress_identity(version_id, fallback):
-        # Catalogue and history are projections of the same exact semantic
-        # unit. Different versions of one base intentionally remain distinct.
-        return ("version", int(version_id)) if version_id is not None else fallback
-
-    atividades_catalogo = []
-    tipos_matriz: set[str] = set()
-    if matriz:
-        atividades_catalogo = list_exact_matrix_activity_catalogue(conn, matriz["id"])
-        tipos_matriz = {str(row["tipo_atividade"] or "").strip() for row in atividades_catalogo if row["tipo_atividade"]}
-
-    for row in atividades_catalogo or []:
-        key = _version_progress_identity(
-            row["atividade_versao_id"],
-            ("unversioned-catalogue", row["id"]),
-        )
-        atividades_por_id[key] = _build_progress_activity(row)
-
-    historical_rows = conn.execute(
-        """
-        SELECT r.*, student.turma_id
-          FROM requisicoes r
-          LEFT JOIN alunos student ON student.id = r.aluno_id
-         WHERE r.aluno_id = ?
-      ORDER BY r.id
-        """,
-        (aluno_id,),
-    ).fetchall()
-    for raw_row in historical_rows:
-        row = read_request_presentation(raw_row, conn=conn)
-        key = _version_progress_identity(
-            row.atividade_versao_id,
-            ("unversioned-history", row.request_id),
-        )
-        if key in atividades_por_id:
-            continue
-        atividades_por_id[key] = _build_progress_activity(
-            {
-                "id": row.atividade_versao_id,
-                "nome": row.nome,
-                "tipo_atividade": row.tipo_atividade,
-                "grupo": row.grupo,
-                "ch_por_evento": row.ch_por_evento,
-                "tem_limitacao": row.limite_total is not None
-                or row.limite_semestre is not None,
-                "tipo_limitacao": (
-                    "semestral" if row.limite_semestre is not None else "total"
-                ),
-                "limite_horas_total": row.limite_total,
-                "limite_horas_semestral": row.limite_semestre,
-            }
-        )
-
-    semestre_atual = _semestre_sort_key(_get_semestre(datetime.date.today()))
-    semestres_detectados: set[str] = set()
-    requisicoes_aprovadas = list_approved_request_history(conn, aluno_id=aluno_id)
-    for row in requisicoes_aprovadas:
-        data_evento = _parse_iso_date(row.data_evento)
-        if not data_evento:
-            continue
-        semestre = _get_semestre(data_evento)
-        if _semestre_sort_key(semestre) > semestre_atual:
-            continue
-        horas_numericas = row.approved_hours
-        key = _version_progress_identity(
-            row.atividade_versao_id,
-            ("unversioned-history", row.request_id),
-        )
-        atividade = atividades_por_id.get(key)
-        if atividade is None:
-            rule_row = {
-                "id": row.atividade_versao_id,
-                "nome": row.nome,
-                "tipo_atividade": row.tipo_atividade,
-                "grupo": row.grupo,
-                "ch_por_evento": row.ch_por_evento,
-                "tem_limitacao": row.limite_total is not None
-                or row.limite_semestre is not None,
-                "tipo_limitacao": (
-                    "semestral" if row.limite_semestre is not None else "total"
-                ),
-                "limite_horas_total": row.limite_total,
-                "limite_horas_semestral": row.limite_semestre,
-            }
-            atividade = _build_progress_activity(rule_row)
-            atividades_por_id[key] = atividade
-        semestres_detectados.add(semestre)
-        atividade["semestres"][semestre] = round(atividade["semestres"].get(semestre, 0.0) + horas_numericas, 2)
-
-    semestres = sorted(semestres_detectados, key=_semestre_sort_key)
-    atividades = []
-    for atividade in atividades_por_id.values():
-        semestre_values = {
-            semestre: round(float(atividade["semestres"].get(semestre, 0.0) or 0.0), 2)
-            for semestre in semestres
-        }
-        total = round(sum(semestre_values.values()), 2)
-        semestres_limitados = {}
-        if atividade["tem_limitacao"] and atividade["limite_horas_semestral"] is not None:
-            limite_semestral = float(atividade["limite_horas_semestral"])
-            semestres_limitados = {
-                semestre: (valor >= limite_semestral and limite_semestral > 0)
-                for semestre, valor in semestre_values.items()
-            }
-        else:
-            semestres_limitados = {semestre: False for semestre in semestres}
-        atividade["semestres"] = semestre_values
-        atividade["semestres_fmt"] = {
-            semestre: _format_hours_label(valor)
-            for semestre, valor in semestre_values.items()
-        }
-        atividade["semestres_limitados"] = semestres_limitados
-        atividade["total"] = total
-        atividade["total_fmt"] = _format_hours_label(total)
-        atividade["total_limitado"] = bool(
-            atividade["tem_limitacao"]
-            and atividade["limite_horas_total"] is not None
-            and atividade["limite_horas_total"] > 0
-            and total >= float(atividade["limite_horas_total"])
-        )
-        atividades.append(atividade)
-
-    atividades.sort(
-        key=lambda atividade: (
-            atividade["_tipo_ordem"],
-            atividade["_grupo_ordem"],
-            atividade["_nome_ordem"],
-            atividade["atividade_id"],
-        )
-    )
-    for atividade in atividades:
-        atividade.pop("_tipo_ordem", None)
-        atividade.pop("_grupo_ordem", None)
-        atividade.pop("_nome_ordem", None)
-
-    tipos_visiveis = {str(atividade["tipo_atividade"] or "").strip() for atividade in atividades if atividade["tipo_atividade"]}
-    return {
-        "semestres": semestres,
-        "atividades": atividades,
-        "has_extensao_na_matriz": EXT_ACTIVITY_TYPE in tipos_matriz,
-        "has_aac_visivel": AAC_ACTIVITY_TYPE in tipos_visiveis,
-        "has_extensao_visivel": EXT_ACTIVITY_TYPE in tipos_visiveis,
-    }
+    return build_student_progress_breakdown(conn, aluno_scope["aluno_id"])
 
 
 @bp_aluno.route("/aluno/dashboard")

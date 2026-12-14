@@ -1,0 +1,90 @@
+/* The Turma meta strip: a row of labelled values under a detail header
+   (Detalhes da turma, Ver Aluno). Each page sets only its own column tracks
+   on .turma-meta-cards (grid-template-columns); everything else is here.
+
+   <div class="turma-header-strip"><div class="turma-meta-cards">
+     <div class="turma-meta-block">
+       <span class="turma-meta-label">Label</span>
+       <div class="turma-meta-card"><span class="meta-value">Value</span></div>
+       <span class="turma-meta-note">optional note</span>
+     </div> ...
+   </div></div> */
+.turma-header-strip{
+  display:block;
+  margin-bottom:18px;
+  container:turma-meta / inline-size;
+}
+.turma-meta-cards{
+  display:grid;
+  align-items:start;
+  column-gap:16px;
+  row-gap:0;
+  width:100%;
+  min-width:0;
+}
+.turma-meta-block{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+}
+.turma-meta-label{
+  padding:0 2px;
+  font-size:11px;
+  color:var(--text-secondary);
+  line-height:1;
+  white-space:nowrap;
+}
+.turma-meta-card{
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  min-width:0;
+  min-height:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  overflow:visible;
+}
+.turma-meta-card .meta-value{
+  display:block;
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-size:clamp(13px, 1vw, 17px);
+  color:var(--text-primary);
+  font-weight:600;
+  line-height:1.1;
+  white-space:nowrap;
+}
+.turma-meta-card .badge{ width:max-content; }
+/* A secondary line under a value (UI-B55: active students whose requirement
+   is unknown, kept apart from Finalizados). */
+.turma-meta-note{
+  padding:0 2px;
+  font-size:11px;
+  line-height:1;
+  color:var(--text-tertiary);
+  white-space:nowrap;
+}
+@media (max-width: 1360px){
+  .turma-meta-cards{ column-gap:12px; }
+  .turma-meta-card .meta-value{ font-size:clamp(12px, .92vw, 15px); }
+  .turma-meta-label{ font-size:10px; }
+}
+/* A narrow strip (phone, or a tablet beside the sidebar): nine tracks cannot
+   share one row -- their fixed minimums alone exceed the width and collapsed
+   the text tracks to zero, labels overlapping. Three per row, each label over
+   its value. Scoped under the strip so it outranks a page's own tracks. */
+@container turma-meta (max-width:760px){
+  .turma-header-strip .turma-meta-cards{
+    grid-template-columns:repeat(3, minmax(0,1fr));
+    column-gap:12px;
+    row-gap:12px;
+  }
+  .turma-header-strip .turma-meta-label{ font-size:11px; }
+  .turma-header-strip .turma-meta-card .meta-value{ font-size:14px; }
+}

@@ -1,0 +1,167 @@
+{#- Ver Aluno (UI-B56): the administrator's academic overview of one student.
+    Data: app.student_overview.read_student_overview. The shared detail
+    header and the Turma meta strip (identity, Turma, effective Matrix, turno,
+    status, attainment), then a section card per block: the requests with
+    their statuses, and the activity x semester breakdown the student sees on
+    Progresso. Read-only; Editar is a separate page. -#}
+{% extends "base.html" %}
+{% import 'components/card_list.html' as cl %}
+{% from 'components/detail_header.html' import detail_header %}
+{% from 'components/inline_progress.html' import inline_progress %}
+{% from 'components/progress_breakdown.html' import progress_breakdown_table %}
+{% block title %}{{ user_message('Ver Aluno') }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/list-cards.css', v=static_asset_version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/inline-progress.css', v=static_asset_version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/turma-meta-strip.css', v=static_asset_version) }}">
+  <style>
+    /* The Turma meta strip (components/turma-meta-strip.css): this page's tracks
+       -- Aluno, Matrícula, Turma, Matriz, Turno, Status, Geral, AAC, AEU. */
+    .turma-meta-cards{
+      grid-template-columns:minmax(0,1.6fr) minmax(120px,1fr) minmax(64px,.6fr) minmax(0,1.4fr) minmax(58px,.55fr) minmax(72px,.6fr) minmax(56px,.5fr) minmax(84px,.75fr) minmax(84px,.75fr);
+    }
+    .aluno-overview .turma-meta-card .inline-progress{ font-size:14px; }
+    .aluno-overview .cfg-card + .cfg-card{ margin-top:18px; }
+    .aluno-overview .cfg-card-body{ display:block; }
+    .aluno-overview .cfg-chips{ justify-content:flex-end; }
+    /* Requests of this student: the shared list grid. */
+    .imp-aluno-req{
+      --imp-status-col-chars:21; /* "Deferida Parcialmente" */
+      --imp-list-min-width:calc(860px + var(--imp-status-col));
+      --imp-cols:
+        minmax(88px, 96px)    /* Solicitação */
+        minmax(40px, 48px)    /* Tipo */
+        minmax(200px, 1.2fr)  /* Atividade */
+        minmax(200px, 1.4fr)  /* Nome da atividade */
+        minmax(88px, 104px)   /* Solicitadas (h) */
+        minmax(88px, 104px)   /* Aprovadas (h) */
+        var(--imp-status-col);
+    }
+    /* The list sits on the card's surface, not on the page: the pinned status
+       header (list-cards.css) takes that surface instead of --bg. */
+    .imp-aluno-req .impresso-card.header > .status-col,
+    .imp-aluno-req .impresso-card.header > .status-col::after{ background-color:var(--surface); }
+    .aluno-overview .progresso-type-section + .progresso-type-section{ margin-top:22px; }
+    .aluno-overview .progresso-type-title{ margin:0 0 10px; }
+  </style>
+{% endblock %}
+
+{% block content %}
+{% set back_href = request.args.get('return_to') or url_for('admin_alunos') %}
+{% set back_label = user_message('Turma') if (request.args.get('return_to') or '').startswith('/admin/turma/') else user_message('Alunos') %}
+{{ detail_header(user_message('Ver Aluno'), back_href, back_label) }}
+
+<div class="aluno-overview">
+<div class="turma-header-strip">
+  <div class="turma-meta-cards">
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">Aluno</span>
+      <div class="turma-meta-card"><span class="meta-value" title="{{ overview.nome }}">{{ overview.nome }}</span></div>
+    </div>
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">Matrícula</span>
+      <div class="turma-meta-card"><span class="meta-value">{{ overview.matricula or '—' }}</span></div>
+    </div>
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">Turma</span>
+      <div class="turma-meta-card">
+        {%- if overview.turma_id and auth_can('turmas', 'view') %}
+        <a class="meta-value" href="{{ url_for('admin_detalhes_turma', turma_id=overview.turma_id) }}">{{ overview.turma_codigo }}</a>
+        {%- else %}
+        <span class="meta-value">{{ overview.turma_codigo or '—' }}</span>
+        {%- endif %}
+      </div>
+    </div>
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">Matriz</span>
+      <div class="turma-meta-card"><span class="meta-value">{{ overview.matriz_label or user_message('Sem matriz') }}</span></div>
+    </div>
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">Turno</span>
+      <div class="turma-meta-card"><span class="meta-value">{{ overview.turno or '—' }}</span></div>
+    </div>
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">Status</span>
+      <div class="turma-meta-card">
+        <span class="badge status-badge status-pill status-{{ 'positive' if overview.status == 'Ativo' else 'neutral' }}">{{ overview.status }}</span>
+      </div>
+    </div>
+    {#- Attainment (app.academic_attainment): effective hours within the
+        activities' limits, each axis credited up to its requirement. -#}
+    {%- set att = overview.attainment %}
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">Geral</span>
+      <div class="turma-meta-card">
+        {%- if att.overall_pct is not none %}
+        <span class="meta-value" title="Horas válidas creditadas sobre as horas exigidas">{{ att.overall_pct }}%</span>
+        {%- elif att.complete is none %}
+        <span class="meta-value" title="Sem progresso: matriz não definida ou inconsistente">—</span>
+        {%- else %}
+        <span class="meta-value" title="Não se aplica: a matriz não exige horas">NA</span>
+        {%- endif %}
+      </div>
+    </div>
+    {%- for key, label in (('aac', 'AAC'), ('aeu', 'AEU')) %}
+    {%- set axis = overview.axes[key] %}
+    <div class="turma-meta-block">
+      <span class="turma-meta-label">{{ label }}</span>
+      <div class="turma-meta-card"><span class="meta-value">{{ inline_progress(axis.indicator, axis.value, axis.required, axis.effective) }}</span></div>
+    </div>
+    {%- endfor %}
+  </div>
+</div>
+
+<section class="cfg-card">
+  <div class="cfg-card-head">
+    <span class="cfg-section-label">Requisições</span>
+    <div class="cfg-chips"><span class="cfg-chip is-active">{{ overview.requests|length }}</span></div>
+  </div>
+  <div class="cfg-card-body">
+    <div class="impressoes-cards-scroll imp-aluno-req">
+      <div class="impressoes-cards" role="list">
+        {% call cl.collection(overview.requests, "Nenhuma requisição deste aluno.") %}
+        {{ cl.header([
+          {'text': user_message('Solicitação'), 'class': 'center'},
+          {'text': user_message('Tipo'), 'class': 'center'},
+          {'text': user_message('Atividade'), 'class': 'left'},
+          {'text': user_message('Nome da atividade'), 'class': 'left'},
+          {'text': 'Solicitadas (h)', 'class': 'center'},
+          {'text': 'Aprovadas (h)', 'class': 'center'},
+          {'text': user_message('Status'), 'class': 'center status-col'}
+        ]) }}
+        {% set can_open_request = auth_can('requisicoes', 'view') %}
+        {% for r in overview.requests %}
+          {{ cl.row([
+            {'content': r.data_solicitacao, 'class': 'center'},
+            {'content': r.eixo, 'class': 'center'},
+            {'content': r.atividade, 'class': 'left ellipsis'},
+            {'content': r.nome_evento, 'class': 'left ellipsis'},
+            {'content': r.horas_solicitadas, 'class': 'center'},
+            {'content': r.horas_aprovadas, 'class': 'center'},
+            dict({'content': r.status_label, 'class': 'center status-col', 'badge': true, 'status_badge': true, 'status_tone': r.status_tone},
+                 **({'href': url_for('admin_detalhes_requisicao', req_id=r.id), 'title': 'Ver requisição'} if can_open_request else {}))
+          ], attrs={'data-req-id': r.id}) }}
+        {% endfor %}
+        {% endcall %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="cfg-card">
+  <div class="cfg-card-head">
+    <span class="cfg-section-label">Progresso por atividade</span>
+  </div>
+  <div class="cfg-card-body">
+    {% for section in overview.breakdown_sections %}
+    <section class="progresso-type-section">
+      <h2 class="progresso-type-title">{{ section.titulo }}</h2>
+      {{ progress_breakdown_table(section.atividades, overview.breakdown.semestres, "Nenhuma atividade nesta seção.") }}
+    </section>
+    {% endfor %}
+    <div class="form-note progresso-type-note"><i class="lucide" data-lucide="info" aria-hidden="true"></i><span>Limites por semestre são contados pelo semestre da <strong>data do evento</strong>, não pela data de envio da requisição.</span></div>
+  </div>
+</section>
+</div>
+{% endblock %}

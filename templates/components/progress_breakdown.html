@@ -1,0 +1,51 @@
+{#- The activity x semester progress table (app.student_progress_breakdown):
+    one row per activity with its group, standard hours, limit, the approved
+    hours of each semester and the total; a cell or total that reached its
+    limit is marked. Shared by Progresso do aluno and Ver Aluno; styles in
+    modern-style.css (.table-progresso). -#}
+{% import 'components/card_list.html' as cl %}
+{% macro progress_breakdown_table(atividades_exibidas, semestres, empty_message) -%}
+    {% call cl.collection(atividades_exibidas, empty_message) %}
+    <div class="progresso-table-shell">
+      <table class="table-progresso">
+        <thead>
+          <tr>
+            <th>Atividade</th>
+            <th>Grupo</th>
+            <th>Tempo padrão</th>
+            <th>Limite</th>
+            {% for semestre in semestres %}
+            <th>{{ semestre|semestre_label }}</th>
+            {% endfor %}
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for atividade in atividades_exibidas %}
+          <tr>
+            <td>{{ atividade.nome }}</td>
+            <td>
+              {% if atividade.grupo != '-' %}
+              {% set grupo_display = atividade.grupo %}
+              {% if grupo_display and grupo_display[:1]|upper == 'G' and grupo_display[1:].isdigit() %}
+              {% set grupo_display = grupo_display[1:] %}
+              {% endif %}
+              <span class="badge-grupo compact-identifier">{{ grupo_display }}</span>
+              {% else %}
+              <span class="progresso-zero">-</span>
+              {% endif %}
+            </td>
+            <td>{{ atividade.tempo_padrao }}</td>
+            <td>{{ atividade.limite }}</td>
+            {% for semestre in semestres %}
+            {% set horas = atividade.semestres.get(semestre, 0) %}
+            <td class="{{ 'progresso-zero' if horas == 0 else '' }} {{ 'progresso-limitado' if atividade.semestres_limitados.get(semestre) else '' }}">{{ atividade.semestres_fmt.get(semestre, '0h') }}</td>
+            {% endfor %}
+            <td class="{{ 'progresso-limitado' if atividade.total_limitado else '' }}">{{ atividade.total_fmt }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endcall %}
+{%- endmacro %}
